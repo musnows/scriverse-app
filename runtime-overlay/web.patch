@@ -1204,6 +1204,29 @@ index d781f9c..49b4cc1 100644
    const workId = state.work?.id;
    if (!workId || loadedAiModelsWorkId === workId) return;
    if (aiModelsLoadPromise && aiModelsLoadWorkId === workId) return aiModelsLoadPromise;
+@@ -16651,6 +17164,10 @@ async function prepareEpubDownload(path, trigger) {
+       }
+       throw new Error(`请求失败：${response.status}`);
+     }
++    if (globalThis.scriverseNative?.downloadFile) {
++      await globalThis.scriverseNative.downloadFile(path);
++      return;
++    }
+     window.location.href = path;
+     toast("EPUB 下载已开始");
+   } catch (error) {
+@@ -16674,6 +17191,10 @@ function downloadWorkManuscript(work, format = "markdown", trigger = null) {
+   const exportFormat = ["docx", "epub"].includes(format) ? format : "markdown";
+   if (exportFormat === "epub") {
+     return prepareEpubDownload(`/api/works/${encodeURIComponent(work.id)}/export?format=epub`, trigger);
+   }
+-  window.location.href = `/api/works/${encodeURIComponent(work.id)}/export?format=${exportFormat}`;
++  const path = `/api/works/${encodeURIComponent(work.id)}/export?format=${exportFormat}`;
++  if (globalThis.scriverseNative?.downloadFile) {
++    return globalThis.scriverseNative.downloadFile(path).catch((error) => toast(error.message, "error"));
++  }
++  window.location.href = path;
+ }
 @@ -16724,6 +17237,10 @@ function openWorkSettingsDialog(work) {
      <div><strong id="work-access-title">成员权限</strong><small>选择成员后，可为每个作品模块单独设置无权限、只读或可编辑。</small><div class="work-access-options" aria-label="成员权限配置方式"><span>按成员配置</span><span>按模块授权</span><span>读写分离</span></div></div>
      ${canManageAccess ? '<button id="work-access-manage" class="ghost-button" type="button">配置成员权限</button>' : '<small>仅作品创建者或系统管理员可以调整访问权限。</small>'}

@@ -3,6 +3,7 @@ import { createNativeXmlHttpRequest, createNativeEventSource } from "./native-we
 import { installMobileInterface } from "./mobile-interface.js";
 import { cachedProfileUser } from "./profile-session.js";
 import { createMobileLocalAiBridge } from "./local-ai-store.js";
+import { saveNativeDownload } from "./native-download.js";
 import { createNativeFetch, isWorkspaceApiUrl } from "./native-fetch.js";
 
 document.documentElement.classList.add("scriverse-mobile-app");
@@ -131,7 +132,15 @@ if (isWorkspace && profile) {
   };
 }
 
-globalThis.scriverseNative = { native, ready, nativeFetch, requestSwitch, profile, saveUser };
+async function downloadFile(input, suggestedName) {
+  const url = new URL(input, location.href);
+  if (url.protocol !== "blob:" && !isWorkspaceApiUrl(url, location)) throw new Error("导出地址无效");
+  const response = await (url.protocol === "blob:" ? rawFetch(url) : serverFetch(url));
+  await saveNativeDownload(response, native, suggestedName);
+  showFileStatus(Capacitor.getPlatform() === "ios" ? "文件已保存到「文件」中的叙界目录" : "文件已保存到下载目录");
+}
+
+globalThis.scriverseNative = { native, ready, nativeFetch, requestSwitch, profile, saveUser, downloadFile: native ? downloadFile : null };
 
 if (native) document.addEventListener("click", (event) => {
   const anchor = event.target.closest?.("a[download]");
@@ -139,14 +148,7 @@ if (native) document.addEventListener("click", (event) => {
   const url = new URL(anchor.href, location.href);
   if (url.protocol !== "blob:" && !isWorkspaceApiUrl(url, location)) return;
   event.preventDefault();
-  void (async () => {
-    const response = await (url.protocol === "blob:" ? rawFetch(url) : serverFetch(url));
-    if (!response.ok) throw new Error("导出失败，请重试");
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const { encodeBytes } = await import("./native-fetch.js");
-    await native.saveFile({ name: anchor.download || "scriverse-export.json", mimeType: response.headers.get("content-type") || "application/octet-stream", body: encodeBytes(bytes) });
-    showFileStatus(Capacitor.getPlatform() === "ios" ? "文件已保存到「文件」中的叙界目录" : "文件已保存到下载目录");
-  })().catch((error) => showFileStatus(error.message));
+  void downloadFile(url, anchor.download).catch((error) => showFileStatus(error.message));
 }, { capture: true });
 
 function showFileStatus(message) {
