@@ -8,6 +8,10 @@ export function decodeBytes(value) {
   return Uint8Array.from(atob(value ?? ""), (character) => character.charCodeAt(0));
 }
 
+export function isWorkspaceApiUrl(url, page) {
+  return url.protocol === page.protocol && url.host === page.host && !url.username && !url.password && url.pathname.startsWith("/api/");
+}
+
 export function createNativeFetch(native, { baseUrl = "https://localhost", ready = Promise.resolve() } = {}) {
   const streams = new Map();
   const uploads = new Map();

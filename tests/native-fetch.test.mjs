@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNativeFetch, encodeBytes } from "../src/native-fetch.js";
+import { createNativeFetch, encodeBytes, isWorkspaceApiUrl } from "../src/native-fetch.js";
 
 function plugin(request) {
   let listener;
@@ -69,4 +69,14 @@ test("native fetch preserves Request bodies while applying explicit overrides", 
   });
   const request = new Request("https://example.test/api/entity", { method: "PATCH", headers: { "X-Overridden": "old-value" }, body: "original-body" });
   assert.equal((await createNativeFetch(native)(request, { headers: { "X-Overridden": "new-value" } })).status, 204);
+});
+
+test("iOS workspace requests match the full local scheme and host even with an opaque URL origin", () => {
+  const page = new URL("capacitor://localhost/workspace.html");
+  assert.equal(isWorkspaceApiUrl(new URL("/api/works", page), page), true);
+  for (const url of ["capacitor://external/api/works", "other://localhost/api/works", "https://localhost/api/works", "capacitor://user@localhost/api/works", "capacitor://localhost/assets/app.js"]) {
+    assert.equal(isWorkspaceApiUrl(new URL(url), page), false, url);
+  }
+  const android = new URL("https://localhost/workspace.html");
+  assert.equal(isWorkspaceApiUrl(new URL("/api/auth/session", android), android), true);
 });

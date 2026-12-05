@@ -109,7 +109,7 @@
           return;
         }
         setActiveProfile(profile);
-        const url = new URL("/workspace.html", location.origin);
+        const url = new URL("/workspace.html", location.href);
         url.searchParams.set("profileId", profile.id);
         if (offline) url.searchParams.set("offline", "1");
         url.searchParams.set("scriverseMobile", "1");

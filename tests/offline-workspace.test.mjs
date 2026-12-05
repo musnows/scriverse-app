@@ -175,3 +175,17 @@ test("offline word counts use the Server rule for mixed Chinese, Latin words and
   assert.equal((await api.work("work-1")).wordCount, 4);
   store.close();
 });
+
+test("an offline chapter resolves from the iOS WebView document URL", async (context) => {
+  const store = await fixture();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", { configurable: true, value: new URL("capacitor://localhost/workspace.html") });
+  context.after(() => {
+    if (previous) Object.defineProperty(globalThis, "location", previous);
+    else Reflect.deleteProperty(globalThis, "location");
+    store.close();
+  });
+  const api = new DesktopOfflineApi({ store, client: {} });
+  const chapter = await api.request("/api/chapters/chapter-1");
+  assert.equal(chapter.content, "旧内容");
+});

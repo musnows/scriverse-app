@@ -3,13 +3,13 @@ import { createNativeXmlHttpRequest, createNativeEventSource } from "./native-we
 import { installMobileInterface } from "./mobile-interface.js";
 import { cachedProfileUser } from "./profile-session.js";
 import { createMobileLocalAiBridge } from "./local-ai-store.js";
-import { createNativeFetch } from "./native-fetch.js";
+import { createNativeFetch, isWorkspaceApiUrl } from "./native-fetch.js";
 
 document.documentElement.classList.add("scriverse-mobile-app");
 const native = Capacitor.isNativePlatform() ? registerPlugin("NativeWorkspace") : null;
 let conversationRenderingQueue = Promise.resolve();
 function updateConversationRendering(active) {
-  if (!native) return;
+  if (!native || Capacitor.getPlatform() !== "android") return;
   conversationRenderingQueue = conversationRenderingQueue.catch(() => undefined).then(() => native.setConversationRendering({ active }));
   void conversationRenderingQueue.catch(() => console.warn("Could not update native conversation rendering"));
 }
@@ -53,7 +53,7 @@ function saveUser(value) {
 
 async function serverFetch(input, init = {}) {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
-  if (url.origin !== location.origin || !url.pathname.startsWith("/api/")) return rawFetch(input, init);
+  if (!isWorkspaceApiUrl(url, location)) return rawFetch(input, init);
   await ready;
   if (forcedOffline) return Response.json({ error: { code: "DESKTOP_OFFLINE", message: "当前处于离线工作区" } }, { status: 503 });
   const target = native ? new URL(url.pathname + url.search, profile.origin).href : url.href;
@@ -137,7 +137,7 @@ if (native) document.addEventListener("click", (event) => {
   const anchor = event.target.closest?.("a[download]");
   if (!anchor) return;
   const url = new URL(anchor.href, location.href);
-  if (url.protocol !== "blob:" && (url.origin !== location.origin || !url.pathname.startsWith("/api/"))) return;
+  if (url.protocol !== "blob:" && !isWorkspaceApiUrl(url, location)) return;
   event.preventDefault();
   void (async () => {
     const response = await (url.protocol === "blob:" ? rawFetch(url) : serverFetch(url));
@@ -145,7 +145,7 @@ if (native) document.addEventListener("click", (event) => {
     const bytes = new Uint8Array(await response.arrayBuffer());
     const { encodeBytes } = await import("./native-fetch.js");
     await native.saveFile({ name: anchor.download || "scriverse-export.json", mimeType: response.headers.get("content-type") || "application/octet-stream", body: encodeBytes(bytes) });
-    showFileStatus("文件已保存到下载目录");
+    showFileStatus(Capacitor.getPlatform() === "ios" ? "文件已保存到「文件」中的叙界目录" : "文件已保存到下载目录");
   })().catch((error) => showFileStatus(error.message));
 }, { capture: true });
 

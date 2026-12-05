@@ -584,7 +584,7 @@ export class DesktopOfflineApi {
 
   async request(path, options = {}) {
     const method = String(options.method ?? "GET").toUpperCase();
-    const url = new URL(path, globalThis.location?.origin ?? "https://desktop.invalid");
+    const url = new URL(path, globalThis.location?.href ?? "https://desktop.invalid");
     const pathname = url.pathname;
     if (method === "GET" && pathname === "/api/works") return this.works(url);
     const workMatch = pathname.match(/^\/api\/works\/([^/]+)$/u);
