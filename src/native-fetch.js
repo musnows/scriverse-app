@@ -41,6 +41,7 @@ export function createNativeFetch(native, { baseUrl = "https://localhost", ready
     const stream = request.headers.get("Accept")?.includes("text/event-stream") === true;
     let controller;
     let aborted = false;
+    let dispatched = false;
     let finish;
     const finished = new Promise((resolve) => { finish = resolve; });
     const bodyStream = stream ? new ReadableStream({
@@ -58,12 +59,14 @@ export function createNativeFetch(native, { baseUrl = "https://localhost", ready
       aborted = true;
       if (streams.delete(requestId)) controller.error(signal.reason ?? new DOMException("请求已取消", "AbortError"));
       finish();
-      void native.cancelRequest({ requestId });
+      if (dispatched) void native.cancelRequest({ requestId });
     };
     signal?.addEventListener("abort", abort, { once: true });
     if (stream) void finished.then(() => signal?.removeEventListener("abort", abort));
     try {
       const body = ["GET", "HEAD"].includes(request.method) ? new Uint8Array() : new Uint8Array(await request.arrayBuffer());
+      signal?.throwIfAborted();
+      dispatched = true;
       const result = await native.request({
         requestId,
         url: url.href,

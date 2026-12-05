@@ -80,3 +80,23 @@ test("iOS workspace requests match the full local scheme and host even with an o
   const android = new URL("https://localhost/workspace.html");
   assert.equal(isWorkspaceApiUrl(new URL("/api/auth/session", android), android), true);
 });
+
+test("aborting during upload preparation never dispatches the write to the native bridge", async () => {
+  const controller = new AbortController();
+  let started;
+  let release;
+  const preparing = new Promise((resolve) => { started = resolve; });
+  const body = new ReadableStream({
+    pull(stream) {
+      started();
+      return new Promise((resolve) => { release = () => { stream.close(); resolve(); }; });
+    }
+  }, { highWaterMark: 0 });
+  const native = plugin(() => assert.fail("Cancelled upload was sent"));
+  native.cancelRequest = () => assert.fail("Cancellation was sent for an unknown request");
+  const response = createNativeFetch(native)("https://example.test/api/works", { method: "POST", signal: controller.signal, body, duplex: "half" });
+  await preparing;
+  controller.abort();
+  release();
+  await assert.rejects(response, { name: "AbortError" });
+});
