@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, SystemBars, SystemBarType } from "@capacitor/core";
 import { createNativeXmlHttpRequest, createNativeEventSource } from "./native-web-apis.js";
 import { installMobileInterface } from "./mobile-interface.js";
 import { cachedProfileUser } from "./profile-session.js";
@@ -15,6 +15,15 @@ function updateConversationRendering(active) {
   void conversationRenderingQueue.catch(() => console.warn("Could not update native conversation rendering"));
 }
 updateConversationRendering(false);
+async function setGraphPresentation(active) {
+  if (!native) return;
+  await native.setGraphPresentation({ active });
+  if (Capacitor.getPlatform() === "ios") {
+    const options = { bar: SystemBarType.NavigationBar };
+    if (active) await SystemBars.hide(options);
+    else await SystemBars.show(options);
+  }
+}
 const rawFetch = globalThis.fetch.bind(globalThis);
 const params = new URL(location.href).searchParams;
 const profileId = params.get("profileId") ?? localStorage.getItem("scriverse.mobile.active-server-profile.v1");
@@ -183,5 +192,5 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 document.addEventListener("DOMContentLoaded", () => {
-  if (isWorkspace && profile) installMobileInterface({ profile, offline: forcedOffline, requestSwitch, onAiWorkspaceChange: updateConversationRendering, onGraphPresentation: (active) => native ? native.setGraphPresentation({ active }) : Promise.resolve() });
+  if (isWorkspace && profile) installMobileInterface({ profile, offline: forcedOffline, requestSwitch, onAiWorkspaceChange: updateConversationRendering, onGraphPresentation: setGraphPresentation });
 });

@@ -31,6 +31,8 @@ test("launcher reads and displays the package version generated for the app", as
   const versionData = JSON.parse(await readFile(new URL("../www/app-version.json", import.meta.url), "utf8"));
   const html = await readFile(new URL("../www/index.html", import.meta.url), "utf8");
   const gradle = await readFile(new URL("../android/app/build.gradle", import.meta.url), "utf8");
+  const ios = await readFile(new URL("../ios/App/App.xcodeproj/project.pbxproj", import.meta.url), "utf8");
+  assert.deepEqual([...ios.matchAll(/MARKETING_VERSION = ([^;]+);/gu)].map((match) => match[1]), [packageJson.version, packageJson.version]);
   assert.equal(versionData.version, packageJson.version);
   assert.match(html, /id="app-version"/u);
   const launcher = await readFile(new URL("../www/launcher.js", import.meta.url), "utf8");

@@ -1,0 +1,103 @@
+import UIKit
+import WebKit
+import XCTest
+@testable import App
+
+final class WorkspaceTests: XCTestCase {
+    func testInvalidEndpointsAndMediaPathsAreRejected() throws {
+        let id = UUID().uuidString
+        for value in ["file:///private/test", "data:text/plain,test", "https://test@example.org", "https://example.org/#fragment"] {
+            XCTAssertThrowsError(try WorkspaceProfile.networkURL(value))
+        }
+        for value in ["https://example.org/path", "https://example.org/?query=1"] {
+            XCTAssertThrowsError(try WorkspaceProfile(id: id, origin: value, version: "1.2.2", offline: false))
+        }
+        XCTAssertTrue(WorkspaceMedia.isMediaPath("/api/works/work_1/cover"))
+        XCTAssertFalse(WorkspaceMedia.isMediaPath("/api/works/../cover"))
+        XCTAssertFalse(WorkspaceMedia.isMediaPath("/api/attachments/a%2Fb/content"))
+    }
+
+    func testLoginScopesCredentialsToProfileAndOrigin() throws {
+        let id = UUID().uuidString
+        let profile = try WorkspaceProfile(id: id, origin: "https://first.example", version: "1.2.2", offline: false)
+        defer { try? profile.save([:]) }
+        func request(_ url: String, _ method: String = "GET", _ body: String = "", active: WorkspaceProfile? = nil) throws -> WorkspaceRequest {
+            try WorkspaceRequest(url: WorkspaceProfile.networkURL(url), method: method,
+                                 headers: ["Authorization": "external", "Cookie": "ignored"], body: Data(body.utf8),
+                                 timeout: 1000, active: active ?? profile, deviceID: "test-device")
+        }
+        let login = try request("https://first.example/api/auth/login", "POST", "{}")
+        XCTAssertEqual(login.request.url?.path, "/api/desktop/auth/login")
+        XCTAssertNil(login.request.value(forHTTPHeaderField: "Authorization"))
+        let payload = #"{"data":{"token":"test-only","user":{"userId":"test-author"},"authenticated":true}}"#
+        let returned = try login.finish(Data(payload.utf8), status: 200)
+        let data = try XCTUnwrap((JSONSerialization.jsonObject(with: returned) as? [String: [String: Any]])?["data"])
+        XCTAssertNil(data["token"])
+        let api = try request("https://first.example:443/api/works").request
+        XCTAssertEqual(api.value(forHTTPHeaderField: "Authorization"), "Bearer test-only")
+        XCTAssertNil(api.value(forHTTPHeaderField: "Cookie"))
+        XCTAssertEqual(try request("https://second.example/api/works").request.value(forHTTPHeaderField: "Authorization"), "external")
+        let changed = try WorkspaceProfile(id: id, origin: "https://second.example", version: "1.2.2", offline: false)
+        XCTAssertNil(try request("https://second.example/api/works", active: changed).request.value(forHTTPHeaderField: "Authorization"))
+        let offline = try WorkspaceProfile(id: id, origin: "https://first.example", version: "1.2.2", offline: true)
+        XCTAssertThrowsError(try request("https://first.example/api/works", active: offline))
+        _ = try request("https://first.example/api/auth/session", "DELETE").finish(Data(), status: 204)
+        XCTAssertNil(try profile.session()["token"])
+    }
+
+    @MainActor private func wait(_ condition: String, in web: WKWebView) async throws {
+        let until = Date().addingTimeInterval(20)
+        while Date() < until {
+            if let value = try? await web.evaluateJavaScript(condition) as? Bool, value { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw NSError(domain: "WorkspaceTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "Timed out waiting for " + condition])
+    }
+
+    @MainActor private func launcher() async throws -> WKWebView {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let controller = try XCTUnwrap(scene.windows.compactMap { $0.rootViewController as? WorkspaceViewController }.first)
+        let web = try XCTUnwrap(controller.webView)
+        let root = try XCTUnwrap(controller.bridge?.config.localURL)
+        web.load(URLRequest(url: root.appendingPathComponent("index.html")))
+        try await wait("document.readyState === 'complete' && !!document.querySelector('#add-server')", in: web)
+        return web
+    }
+
+    @MainActor func testInstalledLauncherAndLocalAIKeychain() async throws {
+        let web = try await launcher()
+        _ = try await web.evaluateJavaScript("document.querySelector('#app-more-button').click(); document.querySelector('#local-ai-open').click()")
+        try await wait("location.pathname === '/local-ai/index.html' && !!window.scriverseNative?.native", in: web)
+        let value = try await web.callAsyncJavaScript("""
+            const plugin = window.scriverseNative.native;
+            const id = crypto.randomUUID();
+            await plugin.secretSet({ id, value: "simulator-only" });
+            const { value } = await plugin.secretGet({ id });
+            await plugin.secretSet({ id, value: "" });
+            return value;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(value as? String, "simulator-only")
+    }
+
+    @MainActor func testConnectToIsolatedWorkspaceAndStream() async throws {
+        guard let origin = ProcessInfo.processInfo.environment["SCRIVERSE_TEST_ORIGIN"],
+              let url = URL(string: origin), url.scheme == "http", url.host == "127.0.0.1",
+              let port = url.port, port >= 10_000 else { throw XCTSkip("Set SCRIVERSE_TEST_ORIGIN to the isolated mobile fixture") }
+        let web = try await launcher()
+        _ = try await web.callAsyncJavaScript("""
+            const saved = [...document.querySelectorAll('.server-card')].find(card => card.querySelector('.server-origin')?.textContent === origin);
+            if (saved) { saved.querySelector('[data-action="connect"]').click(); return; }
+            document.querySelector('#add-server').click();
+            document.querySelector('#server-name').value = "模拟器验收";
+            document.querySelector('#server-origin').value = origin;
+            document.querySelector('#server-form').requestSubmit();
+            """, arguments: ["origin": origin], in: nil, contentWorld: .page)
+        try await wait("!!document.querySelector('#book-shelf .book-card') && document.querySelector('#book-shelf').textContent.includes('星海纪事')", in: web)
+        let result = try await web.callAsyncJavaScript("""
+            const response = await fetch('/api/__e2e/stream', { headers: { Accept: 'text/event-stream' } });
+            return await response.text();
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertTrue((result as? String)?.contains("中文流式内容") == true)
+        XCTAssertTrue((result as? String)?.contains("[DONE]") == true)
+    }
+}
