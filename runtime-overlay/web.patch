@@ -491,6 +491,21 @@ index d781f9c..49b4cc1 100644
 +  scheduleChapterLineNumbers();
 +});
 +
++document.addEventListener("scriverse-line-numbers-change", () => {
++  const scroller = getChapterEditorScroller();
++  if (!scroller?.clientHeight) return;
++  // 宽度变化后，尽量保留原来正在阅读的段落和它在屏幕中的位置。
++  const top = scroller.getBoundingClientRect().top;
++  const rows = $("#chapter-line-numbers-inner");
++  const anchor = [...rows.children].find((row) => row.getBoundingClientRect().bottom > top);
++  if (!anchor) return scheduleChapterLineNumbers();
++  const index = Number(anchor.dataset.lineIndex);
++  const offset = anchor.getBoundingClientRect().top;
++  renderChapterLineNumbers({ targetLineIndex: index });
++  const replacement = rows.querySelector(`[data-line-index="${index}"]`);
++  if (replacement) scroller.scrollTop += replacement.getBoundingClientRect().top - offset;
++});
++
  function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight = null) {
 +  if (layout.getLineBounds) return layout;
    const textNode = measure.firstChild;
@@ -2568,6 +2583,14 @@ index 58ab99e..f986185 100644
  .ai-model-option-copy small { color: var(--muted); font: 9px/1.2 var(--font-latin), var(--font-cjk), sans-serif; }
  .ai-model-option-image { display: grid; flex: 0 0 20px; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-dark); }
  .ai-model-option-image-icon { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+@@ -4050,5 +4104,5 @@
+ .vditor-editor-host .vditor-line-numbers { display: none; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 42px; padding: 0; overflow: hidden; border-right: 1px solid var(--line); background: color-mix(in srgb, var(--surface-soft) 88%, transparent); color: var(--muted); font: 12px/1.75 var(--font-latin), monospace; text-align: center; user-select: none; pointer-events: none; will-change: transform; }
+-.vditor-editor-host.vditor.show-line-numbers .vditor-line-numbers { display: block; }
++:root:not([data-app-line-numbers="false"]) .vditor-editor-host.vditor.show-line-numbers .vditor-line-numbers { display: block; }
+ .vditor-editor-host .vditor-line-number { position: absolute; top: 0; right: 0; left: 0; display: block; box-sizing: border-box; overflow: hidden; padding: 0; text-align: center; white-space: nowrap; }
+-.vditor-editor-host.vditor.show-line-numbers .vditor-sv, .vditor-editor-host.vditor.show-line-numbers .vditor-sv textarea { padding-left: 42px; }
++:root:not([data-app-line-numbers="false"]) .vditor-editor-host.vditor.show-line-numbers :is(.vditor-sv, .vditor-sv textarea) { padding-left: 42px; }
+ .vditor-editor-host .vditor-line-number-button[aria-pressed="true"] { color: var(--accent-dark); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 @@ -4563,16 +4617,17 @@ select:focus, input:focus, textarea:focus { border-color: #a77768; box-shadow: 0
    #shelf-view, #settings-hub-view { padding-bottom: 0; }
    #shelf-view .product-footer, #settings-hub-view .product-footer { margin-bottom: 0; padding-bottom: env(safe-area-inset-bottom); }

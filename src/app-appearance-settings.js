@@ -1,6 +1,17 @@
 export const APP_FONT_SIZES = Object.freeze([80, 90, 100, 110, 120]);
 export const DEFAULT_APP_FONT_SIZE = 90;
 export const APP_APPEARANCE_KEY = "scriverse.mobile.appearance.v1";
+export const APP_LINE_NUMBERS_KEY = "scriverse.mobile.line-numbers.v1";
+
+export function readAppLineNumbers(storage) {
+  try { return storage.getItem(APP_LINE_NUMBERS_KEY) !== "false"; }
+  catch { return true; }
+}
+
+export function writeAppLineNumbers(storage, visible) {
+  if (typeof visible !== "boolean") throw new TypeError("Invalid line number preference");
+  storage.setItem(APP_LINE_NUMBERS_KEY, String(visible));
+}
 
 export function normalizeAppFontSize(value) {
   return APP_FONT_SIZES.includes(value) ? value : DEFAULT_APP_FONT_SIZE;

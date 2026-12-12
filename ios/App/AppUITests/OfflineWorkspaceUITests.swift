@@ -63,6 +63,26 @@ final class OfflineWorkspaceUITests: XCTestCase {
         XCTAssertTrue(button("添加工作区").waitForExistence(timeout: 15), app.debugDescription)
     }
 
+    func testDeviceLineNumbersSurviveRelaunch() throws {
+        continueAfterFailure = false
+        try launch()
+        try tap(button("更多"), "launcher settings")
+        let toggle = button("显示行号")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), web.debugDescription)
+        let initial = try XCTUnwrap(toggle.value as? String)
+        try tap(toggle, "toggle local line numbers")
+        let changed = try XCTUnwrap(toggle.value as? String)
+        XCTAssertNotEqual(changed, initial)
+        snapshot("line-number-setting")
+        app.terminate()
+        try launch()
+        try tap(button("更多"), "reopen launcher settings")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, changed)
+        try tap(toggle, "restore local line numbers")
+        XCTAssertEqual(toggle.value as? String, initial)
+    }
+
     private func serverChapter(_ url: URL) async throws -> String {
         struct Response: Decodable {
             struct Chapter: Decodable { let title: String; let content: String }

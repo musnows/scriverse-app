@@ -23,6 +23,15 @@
   word-break: inherit;
   overflow-wrap: inherit;
 }
+/* 收回行号列，保留批注和按逻辑行定位的高亮。 */
+:root[data-app-line-numbers="false"] .chapter-editor-scroll { grid-template-columns: 0 minmax(0, 1fr); }
+:root[data-app-line-numbers="false"] #chapter-line-numbers { width: 0; overflow: visible; visibility: hidden; border: 0; background: none; }
+:root[data-app-line-numbers="false"] #chapter-line-measure { left: 0; }
+:root[data-app-line-numbers="false"] #chapter-content { padding-left: 18px; }
+:root[data-app-line-numbers="false"] .chapter-line-number.is-line-selected::after { visibility: visible; }
+:root[data-app-line-numbers="false"] .chapter-line-annotation-count { visibility: visible; left: 1px; right: auto; top: 2px; min-height: 14px; padding-inline: 1px; }
+:root[data-app-line-numbers="false"] :is(.chapter-line-number-select, .chapter-diff-line-number, .vditor-line-number-button) { display: none; }
+:root[data-app-line-numbers="false"] .chapter-diff-row { grid-template-columns: 22px minmax(0, 1fr); }
 .scriverse-mobile-app .book-card, .scriverse-mobile-app .settings-hub-card, .scriverse-mobile-app .settings-card, .scriverse-mobile-app .entity-card { border-radius: 16px; }
 .scriverse-mobile-app .primary-button, .scriverse-mobile-app .ghost-button, .scriverse-mobile-app .danger-button { border-radius: 10px; }
 .scriverse-mobile-app .vditor-editor-host .vditor-reset { font-family: var(--font-latin), var(--font-cjk), sans-serif; }

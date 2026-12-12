@@ -1,4 +1,7 @@
-import { APP_APPEARANCE_KEY, APP_FONT_SIZES, DEFAULT_APP_FONT_SIZE, readAppFontSize, writeAppFontSize, scaleTypographyValue } from "./app-appearance-settings.js";
+import {
+  APP_APPEARANCE_KEY, APP_FONT_SIZES, DEFAULT_APP_FONT_SIZE, readAppFontSize, writeAppFontSize,
+  APP_LINE_NUMBERS_KEY, readAppLineNumbers, writeAppLineNumbers, scaleTypographyValue
+} from "./app-appearance-settings.js";
 
 const root = document.documentElement;
 const fontSizeLabels = { 80: "小号", 90: "标准", 100: "大号", 110: "特大", 120: "超大" };
@@ -55,6 +58,46 @@ function changeFontSize(value) {
   }
 }
 
+function applyLineNumbers(visible) {
+  const control = document.querySelector("#app-line-numbers");
+  if (control) control.checked = visible;
+  const detail = document.querySelector("#app-line-numbers-detail");
+  if (detail) detail.textContent = "适用于所有工作区，仅在本机生效。";
+  if (root.dataset.appLineNumbers === String(visible)) return;
+  root.dataset.appLineNumbers = String(visible);
+  document.dispatchEvent(new Event("scriverse-line-numbers-change"));
+}
+
+function lineNumberSetting() {
+  const label = element("label", "app-line-setting");
+  const copy = element("span", "app-line-setting-copy");
+  const name = element("strong", "", "显示行号");
+  name.id = "app-line-numbers-label";
+  const detail = element("small", "", "适用于所有工作区，仅在本机生效。");
+  detail.id = "app-line-numbers-detail";
+  detail.setAttribute("role", "status");
+  copy.append(name, detail);
+  const control = element("input", "");
+  control.type = "checkbox";
+  control.id = "app-line-numbers";
+  control.setAttribute("role", "switch");
+  control.setAttribute("aria-labelledby", name.id);
+  control.setAttribute("aria-describedby", detail.id);
+  control.checked = root.dataset.appLineNumbers !== "false";
+  control.addEventListener("change", () => {
+    try {
+      writeAppLineNumbers(localStorage, control.checked);
+    } catch {
+      control.checked = root.dataset.appLineNumbers !== "false";
+      detail.textContent = "保存失败，请检查设备存储空间后重试";
+      return;
+    }
+    applyLineNumbers(control.checked);
+  });
+  label.append(copy, control);
+  return label;
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   node.className = className;
@@ -101,7 +144,7 @@ function createDialog() {
     ai.addEventListener("click", () => { dialog.close(); if (location.pathname.endsWith("workspace.html")) localStorage.setItem("scriverse.mobile.last-workspace-url", location.pathname + location.search + location.hash); location.assign("/local-ai/index.html" + (location.pathname.endsWith("workspace.html") ? "" : "?from=launcher")); });
   }
   ai.className = "app-settings-action"; ai.type = "button"; ai.textContent = "本机 AI 设置"; ai.removeAttribute("aria-label");
-  content.append(section, ai);
+  content.append(section, lineNumberSetting(), ai);
   dialog.append(header, content);
   document.body.append(dialog);
   applyFontSize(fontSize);
@@ -111,6 +154,7 @@ function createDialog() {
 
 function open() { createDialog().showModal(); document.querySelector("#app-font-size input:checked")?.focus(); }
 applyFontSize(fontSize);
+applyLineNumbers(readAppLineNumbers(localStorage));
 document.addEventListener("load", (event) => { if (event.target instanceof HTMLLinkElement) scheduleStyles(); }, true);
 new MutationObserver((records) => { if (records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.("style, link[rel=stylesheet]") || node.querySelector?.("style, link[rel=stylesheet]"))))) scheduleStyles(); }).observe(root, { childList: true, subtree: true });
 document.addEventListener("DOMContentLoaded", () => {
@@ -119,8 +163,14 @@ document.addEventListener("DOMContentLoaded", () => {
   if (auth) { const more = element("button", "app-auth-more", "更多"); more.type = "button"; more.dataset.appSettings = ""; more.setAttribute("aria-haspopup", "dialog"); more.setAttribute("aria-controls", "app-settings-dialog"); auth.append(more); }
 });
 document.addEventListener("click", (event) => { if (event.target.closest?.("[data-app-settings]")) open(); });
-window.addEventListener("storage", (event) => { if (event.key === APP_APPEARANCE_KEY || event.key === null) applyFontSize(readAppFontSize(localStorage)); });
-window.addEventListener("pageshow", () => applyFontSize(readAppFontSize(localStorage)));
+window.addEventListener("storage", (event) => {
+  if (event.key === APP_APPEARANCE_KEY || event.key === null) applyFontSize(readAppFontSize(localStorage));
+  if (event.key === APP_LINE_NUMBERS_KEY || event.key === null) applyLineNumbers(readAppLineNumbers(localStorage));
+});
+window.addEventListener("pageshow", () => {
+  applyFontSize(readAppFontSize(localStorage));
+  applyLineNumbers(readAppLineNumbers(localStorage));
+});
 globalThis.scriverseMobileBack ??= () => { if (!dialog?.open) return false; dialog.close(); return true; };
 globalThis.scriverseAppAppearance = { open };
 scheduleStyles();

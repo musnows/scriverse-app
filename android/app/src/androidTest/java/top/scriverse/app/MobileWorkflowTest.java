@@ -537,6 +537,7 @@ public class MobileWorkflowTest {
         java.util.concurrent.CountDownLatch observed = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicReference<String> result = new java.util.concurrent.atomic.AtomicReference<>();
         String inspect = "JSON.stringify({ scale: Number(document.documentElement.dataset.appFontSize), overflow: document.documentElement.scrollWidth > innerWidth, "
+            + "lineNumbers: document.getElementById('app-line-numbers').checked, gutterVisible: !!document.querySelector('.chapter-line-number-select')?.offsetWidth, "
             + "theme:document.documentElement.dataset.theme,themeIcons:[...[...document.querySelectorAll('#mobile-command-sheet .mobile-command')].find(node=>node.querySelector('strong')?.textContent==='切换明暗主题')?.querySelectorAll('svg')??[]].filter(node=>{const rect=node.getBoundingClientRect();return rect.width>0&&rect.height>0&&getComputedStyle(node).visibility!=='hidden';}).map(node=>node.getAttribute('class')), "
             + "aiOptions: ['ai-task','ai-scope','ai-send-mode'].map(id => { const node=document.getElementById(id); return node ? {id, ...node.getBoundingClientRect().toJSON(), value:node.value} : null; }), "
             + "aiHeader: (()=>{const title=document.querySelector('.ai-heading-title strong');const button=document.querySelector('#ai-panel-toggle');if(!title || !button)return null;const style=getComputedStyle(button,'::before');const width=button.getBoundingClientRect().width;return {titleFont:parseFloat(getComputedStyle(title).fontSize),fontScale:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ai-font-scale')) || 1,closeFont:parseFloat(getComputedStyle(button).fontSize),closeVisualWidth:width-parseFloat(style.left)-parseFloat(style.right),closeTargetWidth:width};})(), "
@@ -576,6 +577,29 @@ public class MobileWorkflowTest {
         find(By.res("mobile-command-sheet"));
         assertTrue("Unexpected native synchronization state: " + value, device.wait(Until.hasObject(By.desc("离线与同步：" + value)), 20000));
         device.pressBack();
+    }
+
+    @Test public void localLineNumbersAcrossPages() throws Exception {
+        ensureLauncher();
+        clickId("app-more-button");
+        // WebView 将开关暴露成非 checkable 的原生节点，状态由实际输入框和正文布局共同验证。
+        if (fontMetrics().getBoolean("lineNumbers")) clickId("app-line-numbers");
+        assertFalse(fontMetrics().getBoolean("lineNumbers"));
+        screenshot("android-line-number-setting");
+        device.pressBack();
+        clickText("离线进入");
+        chooseBook();
+        chooseFirstChapter();
+        Rect expanded = find(By.res("chapter-content")).getVisibleBounds();
+        assertFalse(fontMetrics().getBoolean("gutterVisible"));
+        workspaceFontSettings();
+        assertFalse(fontMetrics().getBoolean("lineNumbers"));
+        clickId("app-line-numbers");
+        assertTrue(fontMetrics().getBoolean("lineNumbers"));
+        device.pressBack();
+        assertTrue(fontMetrics().getBoolean("gutterVisible"));
+        Rect numbered = find(By.res("chapter-content")).getVisibleBounds();
+        assertTrue("Hiding numbers must reclaim the gutter", expanded.width() > numbered.width());
     }
 
     @Test public void globalFontSizingAcrossPages() throws Exception {

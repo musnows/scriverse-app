@@ -116,7 +116,7 @@ export function installMobileInterface({ profile, offline, requestSwitch, onAiWo
       const logo = element("img", ""); logo.src = "/icon.svg"; logo.alt = "";
       const copy = element("div", "mobile-more-identity-copy"); copy.append(element("strong", "", "叙界"), element("small", "", profile.name));
       identity.append(logo, copy, chip); commands.append(identity);
-      command("显示与字号", () => globalThis.scriverseAppAppearance?.open(), { detail: "全局调整 App 字体大小", kind: "more" });
+      command("显示与字号", () => globalThis.scriverseAppAppearance?.open(), { detail: "调整本机字号和行号显示", kind: "more" });
       sourceCommand("#desktop-sync-status-button", "离线与同步", "下载作品、上传修改与处理版本冲突", "prose");
       sourceCommand("#mobile-local-ai-button", "本机 AI", "配置手机或局域网中的模型 endpoint", "ai");
       if (hasWork) sourceCommand("#top-search-button", "全局搜索");

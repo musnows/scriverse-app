@@ -1,6 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APP_APPEARANCE_KEY, DEFAULT_APP_FONT_SIZE, normalizeAppFontSize, readAppFontSize, writeAppFontSize, scaleTypographyValue } from "../src/app-appearance-settings.js";
+import {
+  APP_APPEARANCE_KEY, DEFAULT_APP_FONT_SIZE, normalizeAppFontSize, readAppFontSize, writeAppFontSize,
+  APP_LINE_NUMBERS_KEY, readAppLineNumbers, writeAppLineNumbers, scaleTypographyValue
+} from "../src/app-appearance-settings.js";
+
+test("line number visibility is local to a device and independent from the font preference", () => {
+  const values = new Map([[APP_APPEARANCE_KEY, '{"fontSize":110}']]);
+  const device = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(readAppLineNumbers(device), true);
+  writeAppLineNumbers(device, false);
+  assert.equal(readAppFontSize(device), 110);
+  writeAppFontSize(device, 80);
+  assert.equal(readAppLineNumbers(device), false);
+  assert.equal(values.get(APP_LINE_NUMBERS_KEY), "false");
+  assert.equal(readAppLineNumbers({ getItem: () => null }), true);
+  writeAppLineNumbers(device, true);
+  assert.equal(readAppLineNumbers(device), true);
+  assert.throws(() => writeAppLineNumbers(device, "false"), TypeError);
+  assert.throws(() => writeAppLineNumbers({ setItem() { throw new Error("Storage unavailable"); } }, false));
+  assert.equal(readAppLineNumbers({ getItem() { throw new Error("Storage unavailable"); } }), true);
+});
 
 test("global app text defaults one step below the original and rejects invalid stored sizes", () => {
   assert.equal(DEFAULT_APP_FONT_SIZE, 90);
