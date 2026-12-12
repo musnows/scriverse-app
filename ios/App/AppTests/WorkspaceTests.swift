@@ -79,6 +79,31 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(value as? String, "simulator-only")
     }
 
+    @MainActor func testWorkspaceConfirmationFitsTheWebView() async throws {
+        let web = try await launcher()
+        let root = try XCTUnwrap(web.url?.deletingLastPathComponent())
+        web.load(URLRequest(url: root.appendingPathComponent("workspace.html")))
+        try await wait("document.readyState === 'complete' && !!document.querySelector('#toast-region')", in: web)
+        let result = try await web.callAsyncJavaScript("""
+            const region = document.querySelector('#toast-region');
+            const toast = document.createElement('section');
+            toast.className = 'toast toast-confirmation';
+            toast.innerHTML = '<strong>首次连接 Server</strong><p>是否将可离线作品保存到本机？</p><div class="toast-confirmation-actions"><button class="primary-button">立即离线全部</button></div>';
+            region.replaceChildren(toast);
+            region.showPopover();
+            await new Promise(requestAnimationFrame);
+            const bounds = toast.getBoundingClientRect();
+            const sizes = {top: bounds.top, height: bounds.height, button: toast.querySelector('button').getBoundingClientRect().height};
+            region.hidePopover();
+            toast.remove();
+            return sizes;
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let sizes = try XCTUnwrap(result as? [String: Double])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(sizes["top"]), 0)
+        XCTAssertLessThan(try XCTUnwrap(sizes["height"]), 240)
+        XCTAssertLessThan(try XCTUnwrap(sizes["button"]), 72)
+    }
+
     @MainActor func testConnectToIsolatedWorkspaceAndStream() async throws {
         guard let origin = ProcessInfo.processInfo.environment["SCRIVERSE_TEST_ORIGIN"],
               let url = URL(string: origin), url.scheme == "http", url.host == "127.0.0.1",

@@ -2,6 +2,8 @@
 :root.scriverse-mobile-app { --font-latin: "Scriverse Mono", ui-monospace; --paper: #f6f5f1; --paper-deep: #eaece3; --panel: #fffefa; --surface: #fffefa; --surface-soft: #eff1e9; --surface-strong: #fffefa; --surface-hover: #e5e9de; --row-active: #e8ede2; --ink: #252d2c; --muted: #737e76; --line: #e0e4da; --accent: #9d503b; --accent-dark: #81402f; --green: #357364; --shadow: 0 15px 45px #24312812; --font-cjk: "Noto Sans", system-ui, sans-serif; --mobile-bottom-space: calc(72px + env(safe-area-inset-bottom)); }
 :root.scriverse-mobile-app[data-theme="dark"] { --paper: #15201f; --paper-deep: #182623; --panel: #1c2927; --surface: #1c2927; --surface-soft: #263832; --surface-strong: #1c2927; --surface-hover: #30433a; --row-active: #30443a; --ink: #edf1e9; --muted: #a0afa5; --line: #34443d; --accent: #d29278; --accent-dark: #e2a58d; --green: #98c3ac; }
 .scriverse-mobile-app button, .scriverse-mobile-app input, .scriverse-mobile-app select, .scriverse-mobile-app textarea { -webkit-tap-highlight-color: transparent; }
+/* WebKit 会把固定定位 popover 的 fit-content 高度拉伸到整个视口。 */
+.scriverse-mobile-app .toast-region { height: auto; }
 .scriverse-mobile-app .book-card, .scriverse-mobile-app .settings-hub-card, .scriverse-mobile-app .settings-card, .scriverse-mobile-app .entity-card { border-radius: 16px; }
 .scriverse-mobile-app .primary-button, .scriverse-mobile-app .ghost-button, .scriverse-mobile-app .danger-button { border-radius: 10px; }
 .scriverse-mobile-app .vditor-editor-host .vditor-reset { font-family: var(--font-latin), var(--font-cjk), sans-serif; }
