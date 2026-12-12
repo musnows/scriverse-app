@@ -30,10 +30,11 @@ diff --git a/public/app.js b/public/app.js
 index d781f9c..49b4cc1 100644
 --- a/public/app.js
 +++ b/public/app.js
-@@ -23,5 +23,5 @@
+@@ -23,5 +23,6 @@
  import { aiRequestTargetsState, createAiRequestAbortError, createAiRequestManager, isAiRequestCancellation } from "/ai-request-manager.js?v=20260905-question-stream-v2";
  import { calculateLineNumberTextOffset, calculateLineNumberTop } from "/line-number-layout.js?v=20260713-row-box-alignment";
 -import { buildChapterLineMirror, findChapterLineWindow } from "/chapter-editor-virtualization.js?v=20260810-visible-lines-v1";
++import { measureMobileChapter } from "/mobile-chapter-layout.js?v=20261212-native-rows-v1";
 +import { buildChapterLineMirror, findChapterLineWindow } from "/chapter-editor-virtualization.js?v=20261212-wrap-geometry-v2";
  import { CHAPTER_PARAGRAPH_INDENT, calculateChapterCaretScroll, chapterLineIndexAtOffset, insertIndentedParagraph } from "/chapter-editor-behavior.js?v=20260828-centered-scroll-v1";
  import {
@@ -467,6 +468,33 @@ index d781f9c..49b4cc1 100644
      style.overflowWrap,
      style.wordBreak
    ]);
+@@ -2504,12 +2822,21 @@ function prepareChapterLineLayout(input, measure, style, contentWidth) {
+-  if (!chapterLineLayout || chapterLineLayout.value !== value) {
++  if (!chapterLineLayout || chapterLineLayout.value !== value || chapterLineLayout.styleKey !== styleKey) {
++    const native = measureMobileChapter(measure, value, parseFloat(style.lineHeight));
++    if (native) {
++      chapterLineLayout = { ...native, value, styleKey };
++      return chapterLineLayout;
++    }
+     const mirror = buildChapterLineMirror(value);
+     measure.textContent = mirror.text;
+     chapterLineLayout = { ...mirror, value, styleKey, bounds: new Map() };
+-  } else if (chapterLineLayout.styleKey !== styleKey) {
+-    chapterLineLayout.styleKey = styleKey;
+-    chapterLineLayout.bounds.clear();
+   }
+   return chapterLineLayout;
+ }
+
++document.fonts?.addEventListener("loadingdone", () => {
++  chapterLineLayout = null;
++  scheduleChapterLineNumbers();
++});
++
+ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight = null) {
++  if (layout.getLineBounds) return layout;
+   const textNode = measure.firstChild;
+   const measureRect = measure.getBoundingClientRect();
 @@ -2530,7 +2848,8 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
        const range = document.createRange();
        const start = layout.offsets[index];

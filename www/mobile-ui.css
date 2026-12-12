@@ -4,6 +4,25 @@
 .scriverse-mobile-app button, .scriverse-mobile-app input, .scriverse-mobile-app select, .scriverse-mobile-app textarea { -webkit-tap-highlight-color: transparent; }
 /* WebKit 会把固定定位 popover 的 fit-content 高度拉伸到整个视口。 */
 .scriverse-mobile-app .toast-region { height: auto; }
+.scriverse-mobile-app :is(#chapter-whitespace-inner, #chapter-line-measure) { -webkit-nbsp-mode: space; }
+.scriverse-mobile-app #chapter-line-measure textarea {
+  display: block;
+  width: 100%;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  resize: none;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: inherit;
+  tab-size: inherit;
+  line-break: inherit;
+  word-break: inherit;
+  overflow-wrap: inherit;
+}
 .scriverse-mobile-app .book-card, .scriverse-mobile-app .settings-hub-card, .scriverse-mobile-app .settings-card, .scriverse-mobile-app .entity-card { border-radius: 16px; }
 .scriverse-mobile-app .primary-button, .scriverse-mobile-app .ghost-button, .scriverse-mobile-app .danger-button { border-radius: 10px; }
 .scriverse-mobile-app .vditor-editor-host .vditor-reset { font-family: var(--font-latin), var(--font-cjk), sans-serif; }

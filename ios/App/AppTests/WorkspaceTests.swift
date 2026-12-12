@@ -177,11 +177,16 @@ final class WorkspaceTests: XCTestCase {
         try await wait("!!document.querySelector('#novel-tree [data-chapter-id]')", in: web)
         _ = try await web.evaluateJavaScript("document.querySelector('#novel-tree [data-chapter-id]').click()")
         try await wait("document.querySelector('#chapter-content')?.value.length > 0 && document.querySelector('#chapter-content').offsetWidth > 0", in: web)
+        let boundary = "　　" + String(repeating: "帆", count: 14) + "\u{00a0}"
+        let lines = ["", "林舟", "", "星港", String(repeating: "Starlight", count: 12),
+                     String(repeating: "窗外的飞船点亮了信号灯。", count: 6), boundary, boundary, "下一行", ""]
         _ = try await web.callAsyncJavaScript("""
-            document.querySelector('#chapter-content').value = content;
+            const input = document.querySelector('#chapter-content');
+            Object.assign(input.style, {width: '358px', maxWidth: 'none', fontSize: '20px', lineHeight: '1.6'});
+            input.value = content;
             window.dispatchEvent(new Event('resize'));
-            """, arguments: ["content": "\n林舟\n\n星港\n" + String(repeating: "Starlight", count: 12) + "\n" + String(repeating: "窗外的飞船点亮了信号灯。", count: 6) + "\n下一行\n"], in: nil, contentWorld: .page)
-        try await wait("document.querySelector('#chapter-line-numbers-inner').dataset.lineCount === '8'", in: web)
+            """, arguments: ["content": lines.joined(separator: "\n")], in: nil, contentWorld: .page)
+        try await wait("document.querySelector('#chapter-line-numbers-inner').dataset.lineCount === '\(lines.count)'", in: web)
         let result = try await web.evaluateJavaScript("""
             (() => {
               const input = document.querySelector('#chapter-content');
@@ -189,7 +194,7 @@ final class WorkspaceTests: XCTestCase {
               const probe = input.cloneNode(false);
               probe.removeAttribute('id');
               probe.removeAttribute('placeholder');
-              probe.style.cssText = 'position:fixed; visibility:hidden; min-height:0; height:0';
+              probe.style.cssText = 'position:fixed; visibility:hidden; min-height:0; height:0; max-width:none';
               for (const property of ['width', 'fontSize', 'lineHeight', 'letterSpacing', 'padding']) probe.style[property] = style[property];
               input.parentElement.append(probe);
               // 用输入框自身的排版测量每个段落起点，独立于行号的测量层。
@@ -211,7 +216,7 @@ final class WorkspaceTests: XCTestCase {
         let tops = try XCTUnwrap(metrics["tops"] as? [Double])
         let expected = try XCTUnwrap(metrics["expected"] as? [Double])
         XCTAssertEqual(metrics["bounded"] as? Bool, true)
-        XCTAssertEqual(tops.count, 8)
+        XCTAssertEqual(tops.count, lines.count)
         for (actual, target) in zip(tops, expected) {
             XCTAssertEqual(actual, target, accuracy: 1)
         }
