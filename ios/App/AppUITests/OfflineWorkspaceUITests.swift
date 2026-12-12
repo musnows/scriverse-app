@@ -119,7 +119,14 @@ final class OfflineWorkspaceUITests: XCTestCase {
         let editor = try chapter()
         XCTAssertEqual(editor.value as? String, original)
         let mode = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", "切换到编辑模式", "chapter-edit-button")).firstMatch
+        let overview = button("章节概览")
+        let initialX = overview.frame.minX
         try tap(mode, "edit chapter")
+        let save = button("保存正文")
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        XCTAssertEqual(overview.frame.minX, initialX, accuracy: 1, "Editor focus shifted the viewport")
+        XCTAssertEqual(overview.frame.midY, save.frame.midY, accuracy: 1, "Chapter actions must fit on one row")
+        XCTAssertLessThanOrEqual(save.frame.maxX, web.frame.maxX)
         try tap(editor, "chapter text")
         editor.typeText("\n" + marker)
         try tap(button("保存"), "save offline chapter")

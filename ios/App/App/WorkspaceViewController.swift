@@ -83,6 +83,8 @@ final class WorkspaceViewController: CAPBridgeViewController {
         config.media = workspace.media
         config.websiteDataStore = defaults.websiteDataStore
         config.preferences = defaults.preferences
+        // 允许用户手势缩放，同时避免小字号输入框被系统自动放大。
+        config.ignoresViewportScaleLimits = true
         config.defaultWebpagePreferences = defaults.defaultWebpagePreferences
         config.applicationNameForUserAgent = defaults.applicationNameForUserAgent
         config.allowsInlineMediaPlayback = defaults.allowsInlineMediaPlayback
@@ -93,6 +95,11 @@ final class WorkspaceViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(workspace)
+        let viewport = WKUserScript(source: """
+            const viewport = document.querySelector('meta[name="viewport"]');
+            if (viewport) viewport.content += ', maximum-scale=1';
+            """, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: .defaultClient)
+        webView?.configuration.userContentController.addUserScript(viewport)
     }
 
     override func viewDidLoad() {
@@ -109,7 +116,8 @@ final class WorkspaceViewController: CAPBridgeViewController {
         container.addSubview(webView)
         let safe = container.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: safe.topAnchor), webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            webView.topAnchor.constraint(equalTo: safe.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: container.keyboardLayoutGuide.topAnchor),
             webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor), webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
         ])
     }
