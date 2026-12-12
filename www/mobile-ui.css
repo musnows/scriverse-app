@@ -198,6 +198,7 @@
   .scriverse-mobile-app .main-panel, .scriverse-mobile-app .app-shell.shelf-mode .main-panel { grid-row: 1; }
   .scriverse-mobile-app :is(button, input, select, textarea) { max-width: 100%; min-width: 0; }
   .scriverse-mobile-app button { white-space: normal; overflow-wrap: anywhere; }
+  .scriverse-mobile-app .chapter-line-number-select { min-height: 0; padding-inline: 1px; white-space: nowrap; }
   .scriverse-mobile-app .shelf-view { padding-top: 20px; }
   .scriverse-mobile-app .shelf-header h1 { font-size: 24px; }
   .scriverse-mobile-app .module-header { display: flex; flex-direction: column; align-items: stretch; padding: 18px 16px; gap: 14px; }

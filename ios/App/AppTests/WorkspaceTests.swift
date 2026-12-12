@@ -169,7 +169,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue((result as? String)?.contains("[DONE]") == true)
     }
 
-    @MainActor func testEmptyChapterLinesKeepDistinctGutterRows() async throws {
+    @MainActor func testChapterGutterFollowsWrappedTextAndEmptyLines() async throws {
         let web = try await connectedWorkspace()
         _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=\"打开 星海纪事\"]').click()")
         try await wait("document.querySelector('#welcome-directory-button')?.offsetWidth > 0", in: web)
@@ -180,21 +180,40 @@ final class WorkspaceTests: XCTestCase {
         _ = try await web.callAsyncJavaScript("""
             document.querySelector('#chapter-content').value = content;
             window.dispatchEvent(new Event('resize'));
-            """, arguments: ["content": "\n林舟\n\n星港\n"], in: nil, contentWorld: .page)
-        try await wait("document.querySelector('#chapter-line-numbers-inner').dataset.lineCount === '5' && document.querySelector('#chapter-line-measure').textContent.replaceAll(String.fromCharCode(0x200b), '') === document.querySelector('#chapter-content').value", in: web)
+            """, arguments: ["content": "\n林舟\n\n星港\n" + String(repeating: "Starlight", count: 12) + "\n" + String(repeating: "窗外的飞船点亮了信号灯。", count: 6) + "\n下一行\n"], in: nil, contentWorld: .page)
+        try await wait("document.querySelector('#chapter-line-numbers-inner').dataset.lineCount === '8'", in: web)
         let result = try await web.evaluateJavaScript("""
             (() => {
+              const input = document.querySelector('#chapter-content');
+              const style = getComputedStyle(input);
+              const probe = input.cloneNode(false);
+              probe.removeAttribute('id');
+              probe.removeAttribute('placeholder');
+              probe.style.cssText = 'position:fixed; visibility:hidden; min-height:0; height:0';
+              for (const property of ['width', 'fontSize', 'lineHeight', 'letterSpacing', 'padding']) probe.style[property] = style[property];
+              input.parentElement.append(probe);
+              // 用输入框自身的排版测量每个段落起点，独立于行号的测量层。
+              const lines = input.value.split(String.fromCharCode(10));
+              probe.value = '星';
+              const first = probe.scrollHeight;
+              const expected = lines.map((_, index) => {
+                probe.value = lines.slice(0, index).concat('星').join(String.fromCharCode(10));
+                return probe.scrollHeight - first;
+              });
+              probe.remove();
               const rows = [...document.querySelectorAll('.chapter-line-number')];
-              const mirror = document.querySelector('#chapter-line-measure');
-              return {tops: rows.map(row => row.getBoundingClientRect().top), lineHeight: mirror.getBoundingClientRect().height / rows.length};
+              const origin = input.getBoundingClientRect().top + parseFloat(style.paddingTop);
+              const bounded = rows.every(row => row.querySelector('.chapter-line-number-select').offsetHeight <= row.offsetHeight);
+              return {tops: rows.map(row => row.getBoundingClientRect().top - origin), expected, bounded};
             })()
             """)
         let metrics = try XCTUnwrap(result as? [String: Any])
         let tops = try XCTUnwrap(metrics["tops"] as? [Double])
-        let height = try XCTUnwrap(metrics["lineHeight"] as? Double)
-        XCTAssertEqual(tops.count, 5)
-        for (first, second) in zip(tops, tops.dropFirst()) {
-            XCTAssertEqual(second - first, height, accuracy: 1)
+        let expected = try XCTUnwrap(metrics["expected"] as? [Double])
+        XCTAssertEqual(metrics["bounded"] as? Bool, true)
+        XCTAssertEqual(tops.count, 8)
+        for (actual, target) in zip(tops, expected) {
+            XCTAssertEqual(actual, target, accuracy: 1)
         }
     }
 }
