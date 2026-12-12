@@ -9,8 +9,14 @@
     </BuildAction>
     <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="NO">
         <MacroExpansion><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="504EC3031FED79650016851F" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj"/></MacroExpansion>
-        <Testables><TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="5C1205000000000000000305" BuildableName="AppTests.xctest" BlueprintName="AppTests" ReferencedContainer="container:App.xcodeproj"/></TestableReference></Testables>
-        <EnvironmentVariables><EnvironmentVariable key="SCRIVERSE_TEST_ORIGIN" value="$(SCRIVERSE_TEST_ORIGIN)" isEnabled="YES"/></EnvironmentVariables>
+        <Testables>
+            <TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="5C1205000000000000000305" BuildableName="AppTests.xctest" BlueprintName="AppTests" ReferencedContainer="container:App.xcodeproj"/></TestableReference>
+            <TestableReference skipped="NO"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="5C1205000000000000000405" BuildableName="AppUITests.xctest" BlueprintName="AppUITests" ReferencedContainer="container:App.xcodeproj"/></TestableReference>
+        </Testables>
+        <EnvironmentVariables>
+            <EnvironmentVariable key="SCRIVERSE_TEST_ORIGIN" value="$(SCRIVERSE_TEST_ORIGIN)" isEnabled="YES"/>
+            <EnvironmentVariable key="SCRIVERSE_TEST_CHAPTER_ID" value="$(SCRIVERSE_TEST_CHAPTER_ID)" isEnabled="YES"/>
+        </EnvironmentVariables>
     </TestAction>
     <LaunchAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle="0" useCustomWorkingDirectory="NO" ignoresPersistentStateOnLaunch="NO" debugDocumentVersioning="YES" allowLocationSimulation="YES">
         <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="504EC3031FED79650016851F" BuildableName="App.app" BlueprintName="App" ReferencedContainer="container:App.xcodeproj"/></BuildableProductRunnable>
