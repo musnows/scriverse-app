@@ -32,12 +32,10 @@ body { background: var(--paper); }
 .mobile-local-ai button, .mobile-local-ai .ghost-button { min-height: 44px; }
 .mobile-local-ai input:not([type="checkbox"]), .mobile-local-ai select, .mobile-local-ai textarea { font-size: 16px; }
 @media (max-width: 700px) {
-  .mobile-local-ai .module-header { padding: max(20px, env(safe-area-inset-top)) 20px 20px; }
-  .mobile-local-ai .module-header h1 { font-size: 24px; }
-  .mobile-local-ai .module-content { padding: 0 20px max(24px, env(safe-area-inset-bottom)); }
+  .mobile-local-ai .module-view .module-content { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   #local-ai-form-dialog { width: calc(100% - 16px); max-width: none; max-height: calc(100dvh - 16px); margin: auto; border-radius: 16px; }
   #local-ai-form-dialog > form { max-height: calc(100dvh - 20px); }
-  #local-ai-form-dialog .dialog-header, #local-ai-form-dialog .dialog-actions { padding: 16px; }
+  #local-ai-form-dialog .dialog-actions { padding: 16px; }
   #local-ai-form-dialog .dialog-fields { padding: 16px; }
   .mobile-local-ai .provider-model-summary { font-size: 12px; line-height: 1.6; }
   .model-capability-option strong, .model-capability-option small { font-size: 13px; }

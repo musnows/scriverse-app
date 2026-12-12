@@ -2353,6 +2353,18 @@ index 5686088..5fd78d3 100644
              <button id="collaboration-button" class="settings-hub-card" type="button"><span class="settings-card-mark">协</span><strong>作品协作</strong><small>邀请注册用户共同编辑当前作品</small></button>
              <button id="work-audit-button" class="settings-hub-card" type="button"><span class="settings-card-mark">录</span><strong>操作记录</strong><small>查看作品修改、操作者、对象与时间</small></button>
              <button id="global-replace-button" class="settings-hub-card" type="button"><span class="settings-card-mark">替</span><strong>全局替换</strong><small>替换已保存正文、设定库或两者内容</small></button>
+@@ -279,10 +287,10 @@
+             <div class="editor-actions">
+               <span id="chapter-stats" class="chapter-stats">0 字 · v0</span>
+-              <button id="insight-button" class="ghost-button" type="button" aria-controls="chapter-insight-toast" aria-expanded="false">章节概览</button>
++              <button id="insight-button" class="ghost-button" type="button" aria-controls="chapter-insight-toast" aria-expanded="false" aria-label="章节概览"><span class="chapter-action-context">章节</span>概览</button>
+               <button id="versions-button" class="ghost-button" type="button">版本</button>
+               <button id="chapter-annotations-button" class="ghost-button" type="button">评论</button>
+               <button id="chapter-edit-button" class="primary-button hidden" type="button" aria-pressed="false" aria-label="切换到编辑模式">编辑</button>
+               <button id="tidy-blank-lines-button" class="ghost-button" type="button">整理空行</button>
+-              <button id="save-button" class="primary-button" type="button">保存正文</button>
++              <button id="save-button" class="primary-button" type="button" aria-label="保存正文">保存<span class="chapter-action-context">正文</span></button>
+             </div>
 @@ -1469,7 +1477,31 @@
        </form>
      </dialog>

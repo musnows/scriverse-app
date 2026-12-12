@@ -66,3 +66,12 @@ small { color: var(--muted); font-size: 11px; line-height: 1.7; }
 .app-launcher .workspace-section { margin-top: 24px; }
 .app-launcher .server-actions button, .app-launcher .workspace-card-tools button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .app-launcher .section-heading { flex-wrap: wrap; }
+@media (max-width: 800px) {
+  .app-launcher main { padding: max(10px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  .app-launcher .launcher-page-title { font-size: 19px; }
+  .app-launcher .workspace-section { margin-top: 12px; }
+  .app-launcher .section-heading h2, .app-launcher .dialog-heading h2 { font-size: 16px; }
+  .app-launcher .section-heading .text-button { min-height: 36px; }
+  .app-launcher .icon-button { width: 36px; min-width: 36px; min-height: 36px; padding: 4px; border-radius: 10px; font-size: 20px; }
+  .app-launcher .section-meta { margin-bottom: 10px; }
+}

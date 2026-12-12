@@ -41,10 +41,10 @@
 }
 .mobile-command-sheet { width: min(620px, calc(100% - 24px)); max-height: min(84dvh, 760px); margin: auto auto 12px; padding: 0; border: 1px solid var(--line); border-radius: 24px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
 .mobile-command-sheet::backdrop { background: #15251f70; backdrop-filter: blur(5px); }
-.mobile-sheet-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 24px 22px 16px; }
+.mobile-sheet-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px 10px; }
 .mobile-sheet-header .eyebrow { color: var(--muted); font-size: 10px; }
-.mobile-sheet-header h2 { margin: 6px 0 0; font-size: 24px; }
-.mobile-sheet-close { flex: 0 0 44px; display: grid; place-items: center; width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--ink); font-size: 26px; }
+.mobile-sheet-header h2 { margin: 2px 0 0; font-size: 18px; }
+.mobile-sheet-close { flex: 0 0 36px; display: grid; place-items: center; width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--ink); font-size: 20px; }
 .mobile-sheet-commands { display: grid; gap: 4px; padding: 0 12px max(18px, env(safe-area-inset-bottom)); overflow-y: auto; }
 .mobile-command { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 62px; padding: 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; color: var(--ink); }
 .mobile-command:hover, .mobile-command:focus-visible { background: var(--surface-soft); }
@@ -75,10 +75,14 @@
   .mobile-connection-chip[data-state="offline"] { color: var(--muted); }
   .mobile-connection-chip[data-state="attention"] { color: var(--accent); }
   .scriverse-mobile-app .main-panel { grid-row: 2; }
-  .scriverse-mobile-app .shelf-view { padding: 28px 20px 24px; }
-  .scriverse-mobile-app .shelf-header { gap: 20px; padding-bottom: 24px; }
-  .scriverse-mobile-app .shelf-header h1 { font-size: 28px; line-height: 1.45; letter-spacing: -.04em; }
-  .scriverse-mobile-app .shelf-header p { margin-top: 12px; font-size: 12px; line-height: 1.8; }
+  .scriverse-mobile-app .shelf-view, .scriverse-mobile-app .module-view { padding: max(12px, env(safe-area-inset-top)) 14px 24px; }
+  .scriverse-mobile-app :is(.shelf-header, .module-header) { gap: 8px; margin-bottom: 12px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+  .scriverse-mobile-app :is(.shelf-header, .module-header) h1 { margin: 0; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+  .scriverse-mobile-app :is(.shelf-header, .module-header) .eyebrow, .scriverse-mobile-app #shelf-view .shelf-header p { display: none; }
+  .scriverse-mobile-app :is(.shelf-header, .module-header) p { margin: 3px 0 0; font-size: 12px; line-height: 1.5; }
+  .scriverse-mobile-app #shelf-view .shelf-header { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .scriverse-mobile-app .shelf-header-actions, .scriverse-mobile-app .settings-detail-actions { align-self: auto; gap: 6px; flex-wrap: wrap; }
+  .scriverse-mobile-app .shelf-header :is(button, .ghost-button), .scriverse-mobile-app .module-header-actions > :is(button, a) { min-width: 0; min-height: 34px; padding: 5px 9px; border-radius: 8px; font-size: 12px; line-height: 1.35; }
   .scriverse-mobile-app .eyebrow { font-size: 10px; letter-spacing: .1em; }
   .scriverse-mobile-app #book-shelf { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .scriverse-mobile-app .book-card { min-height: 160px; box-shadow: none; padding: 20px; }
@@ -90,19 +94,23 @@
   .scriverse-mobile-app .settings-hub-card { min-height: 96px; padding: 20px; }
   .scriverse-mobile-app .settings-hub-card strong { font-size: 16px; }
   .scriverse-mobile-app .settings-hub-card small { font-size: 12px; line-height: 1.7; }
-  .scriverse-mobile-app .module-header { padding: 22px 20px; gap: 16px; }
-  .scriverse-mobile-app .module-header h1 { font-size: 24px; }
-  .scriverse-mobile-app .module-header p, .scriverse-mobile-app .module-header small { font-size: 12px; line-height: 1.7; }
-  .scriverse-mobile-app .module-content { padding: 0 20px 24px; }
-  .scriverse-mobile-app .module-header-actions { flex-wrap: wrap; gap: 8px; }
-  .scriverse-mobile-app .module-filter-toggle, .scriverse-mobile-app .module-create-button { min-height: 44px; }
+  .scriverse-mobile-app .module-header { align-items: stretch; }
+  .scriverse-mobile-app .module-content { padding: 0 0 24px; }
+  .scriverse-mobile-app .module-header-actions { min-width: 0; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
+  .scriverse-mobile-app .module-header-actions > * { flex: 0 1 auto; max-width: 100%; }
+  .scriverse-mobile-app .module-header-actions > .module-filter-toggle { flex: 0 0 34px; height: 34px; padding: 7px; }
+  .scriverse-mobile-app .module-header-actions > #module-create-button { min-height: 34px; margin-left: auto; }
+  .scriverse-mobile-app .module-layout-toolbar .module-layout-toggle > button { width: 34px; min-height: 32px; }
   .scriverse-mobile-app .module-filter-panel { border-radius: 14px; }
-  .scriverse-mobile-app .editor-header { padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
-  .scriverse-mobile-app #chapter-title { font-size: 20px; min-height: 40px; }
-  .scriverse-mobile-app .editor-actions { gap: 6px; }
-  .scriverse-mobile-app .editor-actions button { min-height: 44px; padding: 8px 12px; font-size: 12px; border-radius: 10px; }
-  .scriverse-mobile-app .chapter-editor-scroll { padding: 18px 10px 24px 0; }
-  .scriverse-mobile-app #chapter-content { font-size: var(--editor-font-size); line-height: var(--editor-line-height); }
+  .scriverse-mobile-app .editor-toolbar { grid-template-areas: "title path" "actions actions"; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 5px 12px 7px; }
+  .scriverse-mobile-app #chapter-title { height: 1.55em; min-height: 26px; font-size: 17px; line-height: 1.3; }
+  .scriverse-mobile-app #chapter-path { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 44vw; text-align: right; white-space: normal; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.35; }
+  .scriverse-mobile-app .editor-actions { gap: 4px; margin: 0; padding: 0; border: 0; }
+  .scriverse-mobile-app .editor-view .editor-actions > button { min-height: 32px; padding: 4px 7px; border-radius: 7px; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+  .scriverse-mobile-app #chapter-edit-button { margin-left: auto; }
+  .scriverse-mobile-app .editor-view:not(.is-read-only) .chapter-action-context { display: none; }
+  .scriverse-mobile-app .chapter-editor-scroll { padding: 0; }
+  .scriverse-mobile-app #chapter-content { padding-top: 12px; font-size: var(--editor-font-size); line-height: var(--editor-line-height); }
   .scriverse-mobile-app .left-panel { top: 66px; bottom: var(--mobile-bottom-space); width: min(360px, 100%); border-radius: 18px 0 0 0; border-left: 1px solid var(--line); background: var(--panel); box-shadow: -20px 10px 60px #15251f20; }
   .scriverse-mobile-app .left-panel-body, .scriverse-mobile-app .app-shell.left-panel-collapsed .left-panel-body { padding: 68px 18px 24px; }
   .scriverse-mobile-app #module-nav { display: none !important; }
@@ -119,16 +127,35 @@
   .mobile-input-active .mobile-bottom-nav, body:has(.app-shell.ai-workspace-mode) .mobile-bottom-nav, body.auth-pending .mobile-bottom-nav { display: none !important; }
   .scriverse-mobile-app .app-shell.ai-workspace-mode, .scriverse-mobile-app .ai-panel.is-conversation-workspace { height: 100dvh; min-height: 0; }
   .scriverse-mobile-app .ai-panel:not(.is-conversation-workspace) { display: none; }
-  .scriverse-mobile-app .ai-heading { min-height: 64px; padding: 10px 16px; }
-  .scriverse-mobile-app .ai-heading button { min-width: 40px; min-height: 44px; }
+  .scriverse-mobile-app .ai-panel.is-conversation-workspace { padding-top: max(4px, env(safe-area-inset-top)); }
   .scriverse-mobile-app .ai-feed { padding: 20px 16px; }
   .scriverse-mobile-app .prompt-box { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); background: var(--panel); }
   .scriverse-mobile-app #ai-prompt { font-size: 16px; }
   .scriverse-mobile-app .dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); border-radius: 20px; }
-  .scriverse-mobile-app .dialog-header { padding: 20px; }
+  .scriverse-mobile-app .dialog-header { padding: 10px 14px; gap: 8px; }
+  .scriverse-mobile-app .dialog-header h2 { margin: 0; font-size: 17px; line-height: 1.35; }
+  .scriverse-mobile-app .dialog-header .eyebrow { margin-bottom: 3px; }
   .scriverse-mobile-app .dialog-fields { padding: 18px 20px; }
   .scriverse-mobile-app .dialog-actions { padding: 16px 20px max(16px, env(safe-area-inset-bottom)); }
   .scriverse-mobile-app .dialog button, .scriverse-mobile-app .dialog select, .scriverse-mobile-app .dialog input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  .scriverse-mobile-app .dialog :is(.dialog-header, .character-editor-header, .entity-editor-header, .character-section-editor-header) button { min-height: 34px; }
+  .scriverse-mobile-app :is(.character-editor-header, .entity-editor-header, .character-section-editor-header) { min-height: 0; padding-block: 8px; gap: 6px; }
+  .scriverse-mobile-app :is(.character-editor-header, .setting-editor-header) .eyebrow { display: none; }
+  .scriverse-mobile-app #entity-editor-view .entity-editor-back { width: 34px; min-width: 34px; height: 34px; min-height: 34px; padding: 0; }
+  .scriverse-mobile-app .character-editor-title-row { gap: 6px; margin: 0; }
+  .scriverse-mobile-app :is(.character-editor-title-input, .character-editor-title-row h1, .setting-editor-title-input) { margin: 0; padding: 0; text-align: left; font-size: 17px; }
+  .scriverse-mobile-app .setting-editor-header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .scriverse-mobile-app .setting-editor-header .entity-editor-heading { display: contents; }
+  .scriverse-mobile-app .setting-editor-title-input { grid-row: 1; grid-column: 2; }
+  .scriverse-mobile-app .setting-editor-header .character-version-badge { grid-row: 1; grid-column: 3; }
+  .scriverse-mobile-app .setting-editor-header .entity-editor-readonly-badge { grid-row: 1; grid-column: 4; }
+  .scriverse-mobile-app .setting-editor-header-fields { grid-column: 1 / -1; justify-content: flex-start; gap: 4px 10px; }
+  .scriverse-mobile-app .setting-editor-header-fields select { min-height: 32px; }
+  .scriverse-mobile-app .setting-editor-content, .scriverse-mobile-app .setting-markdown-field { height: 100%; min-height: 0; }
+  .scriverse-mobile-app .setting-markdown-field > .vditor-editor-host { min-height: 0; }
+  .scriverse-mobile-app :is(.character-editor-header-actions, .entity-editor-mode-actions) { gap: 6px; }
+  .scriverse-mobile-app :is(.character-editor-header-actions, .entity-editor-mode-actions) > button { flex: 0 1 auto; min-height: 34px; padding: 5px 9px; font-size: 12px; }
+  .scriverse-mobile-app :is(.character-editor-header-actions, .entity-editor-mode-actions) > :is(.entity-detail-pin-button, .entity-detail-favorite-button) { flex-basis: 34px; min-width: 34px; width: 34px; height: 34px; padding: 7px; }
   .scriverse-mobile-app .dialog input:not([type="checkbox"]):not([type="radio"]), .scriverse-mobile-app .dialog select, .scriverse-mobile-app .dialog textarea { font-size: 16px; }
   .scriverse-mobile-app .editor-dialog .vditor { min-height: min(480px, 52dvh); }
   .scriverse-mobile-app .desktop-conflict-columns { grid-template-columns: minmax(0, 1fr); }
@@ -151,7 +178,7 @@
   .scriverse-mobile-app .book-info > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.7; }
   .scriverse-mobile-app .book-info > em { display: inline-flex; max-width: 100%; font-size: 9px; line-height: 1.5; }
   .scriverse-mobile-app .book-card-settings { position: absolute; right: 14px; bottom: 10px; width: 64px; min-height: 44px; font-size: 11px; border-radius: 10px; background: var(--surface-soft); }
-  .scriverse-mobile-app .card-actions button, .scriverse-mobile-app .module-header-actions button { min-height: 44px; }
+  .scriverse-mobile-app .card-actions button { min-height: 44px; }
 }
 @media (max-width: 800px) {
   .scriverse-mobile-app .book-add-card { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: 1fr 1fr; align-items: center; column-gap: 14px; width: 100%; max-height: 118px; min-height: 118px; aspect-ratio: auto; padding: 22px; }
@@ -199,13 +226,6 @@
   .scriverse-mobile-app :is(button, input, select, textarea) { max-width: 100%; min-width: 0; }
   .scriverse-mobile-app button { white-space: normal; overflow-wrap: anywhere; }
   .scriverse-mobile-app .chapter-line-number-select { min-height: 0; padding-inline: 1px; white-space: nowrap; }
-  .scriverse-mobile-app .shelf-view { padding-top: 20px; }
-  .scriverse-mobile-app .shelf-header h1 { font-size: 24px; }
-  .scriverse-mobile-app .module-header { display: flex; flex-direction: column; align-items: stretch; padding: 18px 16px; gap: 14px; }
-  .scriverse-mobile-app .module-header h1 { font-size: 22px; overflow-wrap: anywhere; }
-  .scriverse-mobile-app .module-header-actions { width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
-  .scriverse-mobile-app .module-header-actions > button, .scriverse-mobile-app .module-header-actions > a { min-width: 0; white-space: normal; }
-  .scriverse-mobile-app .module-create-button { flex: 1 1 112px; }
   .scriverse-mobile-app :is(.card-actions, .editor-actions, .config-section-header, .entity-editor-mode-actions, .character-editor-header-actions, .dialog-actions) { min-width: 0; max-width: 100%; flex-wrap: wrap; }
   .scriverse-mobile-app :is(.card-actions, .entity-editor-mode-actions, .character-editor-header-actions, .dialog-actions) > button { min-width: 0; max-width: 100%; white-space: normal; }
   .scriverse-mobile-app .card-actions > button { flex: 1 1 96px; }
@@ -245,14 +265,21 @@
   .scriverse-mobile-app .prompt-options #ai-send-mode { grid-column: 3; grid-row: 1; }
   .scriverse-mobile-app .prompt-options:has(#ai-scope.hidden) #ai-task { grid-column: 1 / 3; }
   .scriverse-mobile-app .prompt-options .ai-roleplay-character { grid-column: 1 / -1; }
-  .scriverse-mobile-app .app-shell.ai-workspace-mode .ai-panel.is-conversation-workspace .ai-heading { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; padding: 0 0 10px; }
+  .scriverse-mobile-app .app-shell.ai-workspace-mode .ai-panel.is-conversation-workspace .ai-heading { display: flex; gap: 5px; padding: 0 0 4px; }
   .scriverse-mobile-app .ai-heading #ai-panel-toggle { position: relative; isolation: isolate; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 6px; border: 0; background: transparent; font-size: 14px; }
   .scriverse-mobile-app .ai-heading #ai-panel-toggle::before { position: absolute; z-index: -1; inset: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); content: ""; pointer-events: none; }
-  .scriverse-mobile-app .ai-heading-title { min-width: 0; }
-  .scriverse-mobile-app .ai-heading-title strong { display: block; white-space: normal; font-size: calc(12px * var(--ai-font-scale)); }
-  .scriverse-mobile-app .ai-heading-actions { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 44px); gap: 4px; width: 100%; margin: 0; }
-  .scriverse-mobile-app .ai-heading-actions button { width: 44px; min-width: 0; height: 44px; padding: 0; }
-  .scriverse-mobile-app .ai-heading-actions .ai-conversation-switcher { width: 100%; max-width: none; padding: 0 8px; }
+  .scriverse-mobile-app .ai-heading-title { min-width: 0; gap: 5px; }
+  .scriverse-mobile-app .ai-heading-title strong { display: block; font-size: calc(12px * var(--ai-font-scale)); }
+  .scriverse-mobile-app .ai-heading-actions { flex: 1 1 0; display: flex; gap: 4px; margin: 0; }
+  .scriverse-mobile-app .ai-heading-actions button { flex: 0 0 34px; min-width: 0; height: 34px; min-height: 34px; padding: 0; }
+  .scriverse-mobile-app .ai-heading-actions .ai-conversation-switcher { flex: 1 1 0; max-width: none; padding: 0 6px; gap: 4px; }
   .scriverse-mobile-app .mobile-bottom-nav [data-destination="more"] { position: relative; }
   .scriverse-mobile-app .mobile-bottom-nav [data-sync-attention="true"]::after { position: absolute; top: 6px; right: calc(50% - 15px); width: 6px; height: 6px; border-radius: 50%; background: var(--accent); content: ""; }
+}
+@media (max-width: 375px) {
+  .scriverse-mobile-app .ai-heading-title strong { display: none; }
+  .scriverse-mobile-app .editor-toolbar { padding-inline: 9px; }
+  .scriverse-mobile-app .editor-view .editor-actions > button { padding-inline: 4px; }
+  .scriverse-mobile-app:is([data-app-font-size="110"], [data-app-font-size="120"]) .editor-toolbar { grid-template-areas: "title" "path" "actions"; grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+  .scriverse-mobile-app:is([data-app-font-size="110"], [data-app-font-size="120"]) #chapter-path { max-width: 100%; text-align: left; }
 }
