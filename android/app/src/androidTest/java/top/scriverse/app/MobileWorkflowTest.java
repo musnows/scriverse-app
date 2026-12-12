@@ -326,7 +326,10 @@ public class MobileWorkflowTest {
 
     @Test public void aiControlsSingleRow() throws Exception {
         ensureLauncher(); clickText("离线进入"); chooseBook(); clickText("AI"); find(By.res("ai-prompt"));
-        org.json.JSONArray controls = fontMetrics().getJSONArray("aiOptions");
+        org.json.JSONObject layout = fontMetrics();
+        double inputFont = layout.getJSONObject("samples").getDouble("#ai-prompt");
+        assertEquals("The AI placeholder must be smaller than typed text", inputFont * .75, layout.getDouble("aiHintFont"), .1);
+        org.json.JSONArray controls = layout.getJSONArray("aiOptions");
         assertEquals(3, controls.length());
         double top = controls.getJSONObject(0).getDouble("top");
         double previousRight = -1;
@@ -540,6 +543,7 @@ public class MobileWorkflowTest {
             + "lineNumbers: document.getElementById('app-line-numbers').checked, gutterVisible: !!document.querySelector('.chapter-line-number-select')?.offsetWidth, "
             + "theme:document.documentElement.dataset.theme,themeIcons:[...[...document.querySelectorAll('#mobile-command-sheet .mobile-command')].find(node=>node.querySelector('strong')?.textContent==='切换明暗主题')?.querySelectorAll('svg')??[]].filter(node=>{const rect=node.getBoundingClientRect();return rect.width>0&&rect.height>0&&getComputedStyle(node).visibility!=='hidden';}).map(node=>node.getAttribute('class')), "
             + "aiOptions: ['ai-task','ai-scope','ai-send-mode'].map(id => { const node=document.getElementById(id); return node ? {id, ...node.getBoundingClientRect().toJSON(), value:node.value} : null; }), "
+            + "aiHintFont: (() => { const prompt = document.querySelector('#ai-prompt:empty'); return prompt ? parseFloat(getComputedStyle(prompt, '::before').fontSize) : null; })(), "
             + "aiHeader: (()=>{const title=document.querySelector('.ai-heading-title strong');const button=document.querySelector('#ai-panel-toggle');if(!title || !button)return null;const style=getComputedStyle(button,'::before');const width=button.getBoundingClientRect().width;return {titleFont:parseFloat(getComputedStyle(title).fontSize),fontScale:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ai-font-scale')) || 1,closeFont:parseFloat(getComputedStyle(button).fontSize),closeVisualWidth:width-parseFloat(style.left)-parseFloat(style.right),closeTargetWidth:width};})(), "
             + "presetCount: document.querySelectorAll('#app-font-size input[type=radio]').length, checkedPresetCount: document.querySelectorAll('#app-font-size input:checked').length, selectedPreset: document.querySelector('#app-font-size input:checked')?.value, percentageControls: Boolean(document.querySelector('#app-font-size input[type=range]')) || /[%％]/u.test(document.querySelector('.app-font-settings')?.textContent ?? ''), "
             + "samples: Object.fromEntries(['#server-list-title','.app-font-preview p','.module-header h1','#chapter-content','.vditor-reset','#ai-prompt'].map(selector => { const node = document.querySelector(selector); return [selector, node ? parseFloat(getComputedStyle(node).fontSize) : null]; })), "
