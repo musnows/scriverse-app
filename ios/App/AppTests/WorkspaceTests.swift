@@ -104,7 +104,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(sizes["button"]), 72)
     }
 
-    @MainActor func testConnectToIsolatedWorkspaceAndStream() async throws {
+    @MainActor private func connectedWorkspace() async throws -> WKWebView {
         guard let origin = ProcessInfo.processInfo.environment["SCRIVERSE_TEST_ORIGIN"],
               let url = URL(string: origin), url.scheme == "http", url.host == "127.0.0.1",
               let port = url.port, port >= 10_000 else { throw XCTSkip("Set SCRIVERSE_TEST_ORIGIN to the isolated mobile fixture") }
@@ -118,11 +118,45 @@ final class WorkspaceTests: XCTestCase {
             document.querySelector('#server-form').requestSubmit();
             """, arguments: ["origin": origin], in: nil, contentWorld: .page)
         try await wait("!!document.querySelector('#book-shelf .book-card') && document.querySelector('#book-shelf').textContent.includes('星海纪事')", in: web)
+        return web
+    }
+
+    @MainActor func testConnectToIsolatedWorkspaceAndStream() async throws {
+        let web = try await connectedWorkspace()
         let result = try await web.callAsyncJavaScript("""
             const response = await fetch('/api/__e2e/stream', { headers: { Accept: 'text/event-stream' } });
             return await response.text();
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertTrue((result as? String)?.contains("中文流式内容") == true)
         XCTAssertTrue((result as? String)?.contains("[DONE]") == true)
+    }
+
+    @MainActor func testEmptyChapterLinesKeepDistinctGutterRows() async throws {
+        let web = try await connectedWorkspace()
+        _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=\"打开 星海纪事\"]').click()")
+        try await wait("document.querySelector('#welcome-directory-button')?.offsetWidth > 0", in: web)
+        _ = try await web.evaluateJavaScript("document.querySelector('#welcome-directory-button').click(); document.querySelector('#novel-tree [data-volume-toggle][aria-expanded=false]')?.click()")
+        try await wait("!!document.querySelector('#novel-tree [data-chapter-id]')", in: web)
+        _ = try await web.evaluateJavaScript("document.querySelector('#novel-tree [data-chapter-id]').click()")
+        try await wait("document.querySelector('#chapter-content')?.value.length > 0 && document.querySelector('#chapter-content').offsetWidth > 0", in: web)
+        _ = try await web.callAsyncJavaScript("""
+            document.querySelector('#chapter-content').value = content;
+            window.dispatchEvent(new Event('resize'));
+            """, arguments: ["content": "\n林舟\n\n星港\n"], in: nil, contentWorld: .page)
+        try await wait("document.querySelector('#chapter-line-numbers-inner').dataset.lineCount === '5' && document.querySelector('#chapter-line-measure').textContent.replaceAll(String.fromCharCode(0x200b), '') === document.querySelector('#chapter-content').value", in: web)
+        let result = try await web.evaluateJavaScript("""
+            (() => {
+              const rows = [...document.querySelectorAll('.chapter-line-number')];
+              const mirror = document.querySelector('#chapter-line-measure');
+              return {tops: rows.map(row => row.getBoundingClientRect().top), lineHeight: mirror.getBoundingClientRect().height / rows.length};
+            })()
+            """)
+        let metrics = try XCTUnwrap(result as? [String: Any])
+        let tops = try XCTUnwrap(metrics["tops"] as? [Double])
+        let height = try XCTUnwrap(metrics["lineHeight"] as? Double)
+        XCTAssertEqual(tops.count, 5)
+        for (first, second) in zip(tops, tops.dropFirst()) {
+            XCTAssertEqual(second - first, height, accuracy: 1)
+        }
     }
 }

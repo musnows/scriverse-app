@@ -423,6 +423,15 @@ index d781f9c..49b4cc1 100644
  
  function createEditorDirtyTracker(initialSnapshot = "") {
    let savedSnapshot = String(initialSnapshot);
+@@ -2530,7 +2848,8 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
+       const range = document.createRange();
+       const start = layout.offsets[index];
+-      range.setStart(textNode, start);
++      // 避开行首零宽标记，防止 WebKit 将上一行末尾的矩形计入本行。
++      range.setStart(textNode, start + 1);
+       range.setEnd(textNode, start + layout.lines[index].length + 1);
+       const rects = [...range.getClientRects()].filter((rect) => rect.height > 0);
+       let top;
 @@ -3191,7 +3509,7 @@ function createAiChatTabState(input = {}) {
    const feed = input.feed ?? createAiChatFeed();
    bindAiFeedAutoScroll(feed);
