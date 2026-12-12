@@ -96,8 +96,23 @@ final class OfflineWorkspaceUITests: XCTestCase {
         }
         XCTAssertTrue(button("打开 星海纪事").waitForExistence(timeout: 15), web.debugDescription)
         try tap(button("更多"), "more commands")
+        try tap(button("离线与同步："), "sync center")
+        let refresh = button("刷新状态")
+        let cached = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "1 部离线作品")).firstMatch
+        let downloadDeadline = Date().addingTimeInterval(45)
+        while !cached.waitForExistence(timeout: 2) && Date() < downloadDeadline {
+            try tap(refresh, "refresh offline status")
+        }
+        guard cached.exists else {
+            throw NSError(domain: "OfflineWorkspaceUITests", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "Offline download did not finish: " + web.debugDescription])
+        }
         try tap(button("切换工作区"), "switch workspace")
-        XCTAssertTrue(web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "部作品可离线使用")).firstMatch.waitForExistence(timeout: 10))
+        let ready = web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "部作品可离线使用")).firstMatch
+        guard ready.waitForExistence(timeout: 10) else {
+            throw NSError(domain: "OfflineWorkspaceUITests", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "Launcher did not expose the offline workspace: " + web.debugDescription])
+        }
         snapshot("workspaces")
         print("Offline workspace is ready")
         try connect(origin, offline: true)

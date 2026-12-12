@@ -79,6 +79,44 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(value as? String, "simulator-only")
     }
 
+    @MainActor func testOfflineLauncherReadsCommittedWorksForTheMatchingAccount() async throws {
+        let launcherView = try await launcher()
+        let configuration = launcherView.configuration
+        configuration.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: launcherView.bounds, configuration: configuration)
+        let url = try XCTUnwrap(launcherView.url)
+        web.load(URLRequest(url: url))
+        try await wait("document.readyState === 'complete' && !!document.querySelector('#server-list')", in: web)
+        _ = try await web.callAsyncJavaScript("""
+            const { DesktopSyncStore } = await import('/desktop-sync-store.js');
+            const id = crypto.randomUUID(), userId = crypto.randomUUID(), origin = 'https://fixture.example';
+            localStorage.setItem('scriverse.mobile.server-profiles.v1', JSON.stringify([{id, origin, name: 'Fixture'}]));
+            localStorage.setItem('scriverse.mobile.profile-user.' + id, JSON.stringify({origin, user: {userId}}));
+            localStorage.setItem('scriverse.mobile.offline-summary.' + id, JSON.stringify({userId, works: 0}));
+            const store = new DesktopSyncStore({profileId: id, userId});
+            try {
+              await store.replaceSnapshot({workId: 'work-test', cutoffCursor: 1, items: [
+                {entityType: 'work', entityId: 'work-test', data: {id: 'work-test', title: 'Fixture'}}
+              ]});
+            } finally { store.close(); }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        web.reload()
+        try await wait("!!document.querySelector('[data-action=offline]:enabled')", in: web)
+        let count = try await web.evaluateJavaScript("document.querySelector('.workspace-cache-status').textContent")
+        XCTAssertEqual(count as? String, "1 部作品可离线使用")
+
+        _ = try await web.evaluateJavaScript("""
+            const key = 'scriverse.mobile.server-profiles.v1';
+            const [profile] = JSON.parse(localStorage.getItem(key));
+            profile.origin = 'https://other.example';
+            localStorage.setItem(key, JSON.stringify([profile]));
+            """)
+        web.reload()
+        try await wait("document.querySelector('.server-origin')?.textContent === 'https://other.example' && !!document.querySelector('[data-ready=false]')", in: web)
+        let disabled = try await web.evaluateJavaScript("document.querySelector('[data-action=offline]').disabled")
+        XCTAssertEqual(disabled as? Bool, true)
+    }
+
     @MainActor func testWorkspaceConfirmationFitsTheWebView() async throws {
         let web = try await launcher()
         let root = try XCTUnwrap(web.url?.deletingLastPathComponent())

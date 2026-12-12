@@ -95,19 +95,39 @@
         storageSet(ACTIVE_PROFILE_KEY, profile.id);
       }
 
-      function offlineSummary(profile) {
+      function storedRecord(key) {
+        try { return JSON.parse(storageGet(key) || "null"); } catch { return null; }
+      }
+
+      async function offlineSummary(profile) {
+        const account = storedRecord(`scriverse.mobile.profile-user.${profile.id}`);
+        const userId = account?.user?.userId;
+        if (account?.origin !== profile.origin || !userId) return null;
+        const { DesktopSyncStore } = await import("/desktop-sync-store.js");
+        const store = new DesktopSyncStore({ profileId: profile.id, userId });
         try {
-          const summary = JSON.parse(storageGet(`scriverse.mobile.offline-summary.${profile.id}`) || "null");
-          const account = JSON.parse(storageGet(`scriverse.mobile.profile-user.${profile.id}`) || "null");
-          return account?.origin === profile.origin && account?.user?.userId === summary?.userId ? summary : null;
-        } catch { return null; }
+          const works = await store.listWorks();
+          const summary = storedRecord(`scriverse.mobile.offline-summary.${profile.id}`);
+          const status = summary?.userId === userId ? summary : {};
+          return { works: works.length, pending: status.pending, conflicts: status.conflicts };
+        } finally { store.close(); }
+      }
+
+      async function renderOfflineStatus(profile, button, label) {
+        button.disabled = true;
+        try {
+          const summary = await offlineSummary(profile);
+          const ready = summary?.works > 0;
+          button.disabled = !ready;
+          button.title = ready ? "使用手机本地副本，不连接 Server" : "请先在线登录并下载作品";
+          label.dataset.ready = String(ready);
+          label.textContent = ready ? `${summary.works} 部作品可离线使用${summary.pending > 0 ? ` · ${summary.pending} 项待同步` : ""}${summary.conflicts > 0 ? ` · ${summary.conflicts} 项冲突` : ""}` : "尚未下载离线副本";
+        } catch {
+          label.textContent = "无法读取本机离线副本";
+        }
       }
 
       function connect(profile, offline = false) {
-        if (offline && !(offlineSummary(profile)?.works > 0)) {
-          serverSummary.textContent = "请先在线登录并下载作品，再离线进入工作区。";
-          return;
-        }
         setActiveProfile(profile);
         const url = new URL("/workspace.html", location.href);
         url.searchParams.set("profileId", profile.id);
@@ -166,13 +186,9 @@
           offlineButton.type = "button";
           offlineButton.className = "secondary";
           offlineButton.dataset.action = "offline";
-          const summary = offlineSummary(profile);
-          offlineButton.disabled = !(summary?.works > 0);
-          offlineButton.title = summary?.works > 0 ? "使用手机本地副本，不连接 Server" : "请先在线登录并下载作品";
           const cache = document.createElement("span");
           cache.className = "workspace-cache-status";
-          cache.dataset.ready = String(summary?.works > 0);
-          cache.textContent = summary?.works > 0 ? `${summary.works} 部作品可离线使用${summary.pending > 0 ? ` · ${summary.pending} 项待同步` : ""}${summary.conflicts > 0 ? ` · ${summary.conflicts} 项冲突` : ""}` : "尚未下载离线副本";
+          void renderOfflineStatus(profile, offlineButton, cache);
           const tools = document.createElement("div");
           tools.className = "workspace-card-tools";
           editButton.textContent = "编辑连接";
@@ -204,7 +220,7 @@
 
       document.querySelector("#add-server").addEventListener("click", () => openForm());
       document.querySelector("#cancel-server").addEventListener("click", closeForm);
-      serverList.addEventListener("click", (event) => {
+      serverList.addEventListener("click", async (event) => {
         try {
         const button = event.target.closest("button[data-action]");
         if (!button) return;
@@ -213,6 +229,10 @@
         if (button.dataset.action === "connect") {
           connect(profile);
         } else if (button.dataset.action === "offline") {
+          if (!((await offlineSummary(profile))?.works > 0)) {
+            serverSummary.textContent = "请先在线登录并下载作品，再离线进入工作区。";
+            return;
+          }
           connect(profile, true);
         } else if (button.dataset.action === "edit") {
           openForm(profile);
