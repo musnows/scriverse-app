@@ -1,8 +1,8 @@
 @font-face { font-family: "Scriverse Mono"; src: url("/fonts/scriverse-mono-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 :root { color-scheme: light dark; --paper: #f6f5f1; --surface: #fffefa; --ink: #252d2c; --muted: #747d77; --line: #e2e4db; --accent: #9d503b; --soft: #eef0e7; --green: #357364; font-family: "Scriverse Mono", ui-monospace, "SFMono-Regular", "Noto Sans", system-ui, sans-serif; background: var(--paper); color: var(--ink); font-synthesis: none; }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 280px; }
-main { width: min(620px, 100%); margin: 0 auto; padding: max(26px, env(safe-area-inset-top)) 24px max(26px, env(safe-area-inset-bottom)); }
+body { margin: 0; min-width: 280px; height: 100dvh; padding: var(--safe-insets); }
+main { width: min(620px, 100%); height: 100%; overflow-y: auto; margin: 0 auto; padding: 26px 24px; }
 button, input, a { -webkit-tap-highlight-color: transparent; }
 button, input { min-height: 48px; font: inherit; }
 button { cursor: pointer; color: inherit; }
@@ -60,14 +60,14 @@ small { color: var(--muted); font-size: 11px; line-height: 1.7; }
 @media (prefers-color-scheme: dark) { :root { --paper: #15201f; --surface: #1c2927; --ink: #edf1e9; --muted: #a0aea5; --line: #34443d; --accent: #d29278; --soft: #263b34; --green: #98c3ac; } .server-actions button:not(.secondary), .primary-button { color: #17231f; } }
 @media (min-width: 800px) { main { padding-top: 48px; } .welcome-copy { padding-top: 56px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
-.app-launcher main { padding-top: max(16px, env(safe-area-inset-top)); }
+.app-launcher main { padding-top: 16px; }
 .app-launcher .launcher-page-title { margin: 0; font: inherit; font-size: 22px; font-weight: 700; letter-spacing: 0; }
 .app-launcher .welcome-copy, .app-launcher .local-note, .app-launcher main > footer { display: none; }
 .app-launcher .workspace-section { margin-top: 24px; }
 .app-launcher .server-actions button, .app-launcher .workspace-card-tools button { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .app-launcher .section-heading { flex-wrap: wrap; }
 @media (max-width: 800px) {
-  .app-launcher main { padding: max(10px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+  .app-launcher main { padding: 10px 16px 16px; }
   .app-launcher .launcher-page-title { font-size: 19px; }
   .app-launcher .workspace-section { margin-top: 12px; }
   .app-launcher .section-heading h2, .app-launcher .dialog-heading h2 { font-size: 16px; }

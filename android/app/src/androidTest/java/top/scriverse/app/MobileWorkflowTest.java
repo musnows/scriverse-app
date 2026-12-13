@@ -4,6 +4,9 @@ import static org.junit.Assert.*;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Rect;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
@@ -62,6 +65,7 @@ public class MobileWorkflowTest {
         return Math.max(Math.abs(android.graphics.Color.red(first) - android.graphics.Color.red(second)), Math.max(Math.abs(android.graphics.Color.green(first) - android.graphics.Color.green(second)), Math.abs(android.graphics.Color.blue(first) - android.graphics.Color.blue(second))));
     }
     private void assertCleanNativeFrame(String name) throws Exception {
+        Rect safe = safeScreenBounds();
         android.graphics.Bitmap screen = android.graphics.BitmapFactory.decodeFile(new File(context.getExternalFilesDir(null), name + ".png").getAbsolutePath());
         assertNotNull("Native screen capture is missing", screen);
         java.util.concurrent.atomic.AtomicReference<android.graphics.Bitmap> reference = new java.util.concurrent.atomic.AtomicReference<>();
@@ -87,6 +91,8 @@ public class MobileWorkflowTest {
                     if (colorDifference(color, expected.getPixel(x - 2, y)) > 1 || colorDifference(color, expected.getPixel(x + 2, y)) > 1 || colorDifference(color, expected.getPixel(x, y - 2)) > 1 || colorDifference(color, expected.getPixel(x, y + 2)) > 1) continue;
                     int screenX = x + location[0];
                     int screenY = y + location[1];
+                    // 系统图标和手势条由系统绘制，不在 WebView 位图中。
+                    if (!safe.contains(screenX, screenY)) continue;
                     if (screenX < 0 || screenX >= screen.getWidth() || screenY < 0 || screenY >= screen.getHeight()) continue;
                     samples++;
                     if (colorDifference(color, screen.getPixel(screenX, screenY)) > 8) mismatches++;
@@ -285,6 +291,48 @@ public class MobileWorkflowTest {
         assertEquals("The theme command must display exactly one icon in " + theme + " mode", 1, icons.length());
         assertTrue("The theme command displays the wrong state icon", icons.getString(0).contains(iconClass));
         assertMobileLayout();
+    }
+
+    private Rect safeScreenBounds() {
+        Rect safe = new Rect();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            for (android.app.Activity activity : androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)) {
+                if (!(activity instanceof MainActivity)) continue;
+                android.view.View decor = activity.getWindow().getDecorView();
+                WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(decor);
+                assertNotNull(insets);
+                assertTrue(insets.isVisible(WindowInsetsCompat.Type.statusBars()));
+                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                safe.set(bars.left, bars.top, decor.getWidth() - bars.right, decor.getHeight() - bars.bottom);
+            }
+        });
+        assertFalse("System safe area is unavailable", safe.isEmpty());
+        return safe;
+    }
+
+    @Test public void edgeToEdgeWorkspace() throws Exception {
+        ensureLauncher();
+        screenshot("android-edge-launcher");
+        clickText("离线进入");
+        find(By.desc("打开 星海纪事"));
+        Rect safe = safeScreenBounds();
+        assertTrue(safe.contains(find(By.text("选择一本书，继续写下去")).getVisibleBounds()));
+        assertTrue(safe.contains(find(By.text("更多")).getVisibleBounds()));
+        screenshot("android-edge-shelf");
+        chooseBook();
+        chooseFirstChapter();
+        assertTrue(safe.contains(find(By.res("chapter-edit-button")).getVisibleBounds()));
+        screenshot("android-edge-chapter");
+        openThemeCommand().click();
+        screenshot("android-edge-theme");
+        clickText("AI");
+        assertTrue(safe.contains(find(By.res("ai-panel-toggle")).getVisibleBounds()));
+        find(By.res("ai-prompt")).click();
+        screenshot("android-edge-chat");
+        hideKeyboard();
+        assertTrue(safe.contains(find(By.res("ai-send")).getVisibleBounds()));
+        clickId("ai-panel-toggle");
+        openThemeCommand().click();
     }
 
     @Test public void themeCommandIcons() throws Exception {

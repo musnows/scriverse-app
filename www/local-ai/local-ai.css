@@ -6,7 +6,7 @@ body { background: var(--paper); }
 #local-ai-form-dialog .dialog-fields { min-height: 0; max-height: none; }
 .local-ai-form-error { margin: 0 24px 14px; padding: 10px 12px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); color: var(--accent-dark); font-size: 11px; line-height: 1.55; }
 #local-ai-dialog-danger { margin-right: auto; }
-#local-ai-toast { position: fixed; z-index: 100; right: 24px; bottom: 24px; }
+#local-ai-toast { position: fixed; z-index: 100; right: calc(24px + var(--safe-right)); bottom: calc(24px + var(--safe-bottom)); }
 .local-ai-purpose-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-soft); }
 .local-ai-purpose-options label { display: flex; align-items: center; gap: 7px; color: var(--ink); }
 .local-ai-purpose-options input { flex: 0 0 auto; width: 16px; }
@@ -27,14 +27,14 @@ body { background: var(--paper); }
   .local-ai-purpose-options { grid-template-columns: minmax(0, 1fr); }
   .model-connection-test { align-items: stretch; flex-direction: column; }
   .model-connection-test button { align-self: flex-start; }
-  #local-ai-toast { right: 16px; bottom: 16px; left: 16px; max-width: none; }
+  #local-ai-toast { right: calc(16px + var(--safe-right)); bottom: calc(16px + var(--safe-bottom)); left: calc(16px + var(--safe-left)); max-width: none; }
 }
 .mobile-local-ai button, .mobile-local-ai .ghost-button { min-height: 44px; }
 .mobile-local-ai input:not([type="checkbox"]), .mobile-local-ai select, .mobile-local-ai textarea { font-size: 16px; }
 @media (max-width: 700px) {
-  .mobile-local-ai .module-view .module-content { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
-  #local-ai-form-dialog { width: calc(100% - 16px); max-width: none; max-height: calc(100dvh - 16px); margin: auto; border-radius: 16px; }
-  #local-ai-form-dialog > form { max-height: calc(100dvh - 20px); }
+  .mobile-local-ai .module-view .module-content { padding-bottom: 24px; }
+  #local-ai-form-dialog { width: calc(100% - 16px); max-width: calc(var(--safe-width) - 16px); max-height: calc(var(--safe-height) - 16px); margin: auto; border-radius: 16px; }
+  #local-ai-form-dialog > form { max-height: calc(var(--safe-height) - 20px); }
   #local-ai-form-dialog .dialog-actions { padding: 16px; }
   #local-ai-form-dialog .dialog-fields { padding: 16px; }
   .mobile-local-ai .provider-model-summary { font-size: 12px; line-height: 1.6; }

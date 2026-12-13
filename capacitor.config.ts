@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: "叙界",
   loggingBehavior: "none",
   webDir: "dist/public",
+  ios: { contentInset: "never" },
+  plugins: {
+    SystemBars: { initialViewportFitValueHint: "cover" }
+  },
   server: {
     cleartext: true
   }

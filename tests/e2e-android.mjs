@@ -68,6 +68,7 @@ try {
   for (const property of ["observedWorkContext", "observedLockedSetting", "observedOfflineToolResult"]) assert.equal(llm[property], true, property);
   workflow("libraryNavigationAndNativeBack");
   workflow("themeCommandIcons");
+  workflow("edgeToEdgeWorkspace");
   workflow("welcomeDirectoryShortcut");
   workflow("aiControlsSingleRow");
   workflow("compactAiHeader");

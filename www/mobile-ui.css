@@ -2,6 +2,19 @@
 :root.scriverse-mobile-app { --font-latin: "Scriverse Mono", ui-monospace; --paper: #f6f5f1; --paper-deep: #eaece3; --panel: #fffefa; --surface: #fffefa; --surface-soft: #eff1e9; --surface-strong: #fffefa; --surface-hover: #e5e9de; --row-active: #e8ede2; --ink: #252d2c; --muted: #737e76; --line: #e0e4da; --accent: #9d503b; --accent-dark: #81402f; --green: #357364; --shadow: 0 15px 45px #24312812; --font-cjk: "Noto Sans", system-ui, sans-serif; --mobile-bottom-space: calc(72px + env(safe-area-inset-bottom)); }
 :root.scriverse-mobile-app[data-theme="dark"] { --paper: #15201f; --paper-deep: #182623; --panel: #1c2927; --surface: #1c2927; --surface-soft: #263832; --surface-strong: #1c2927; --surface-hover: #30433a; --row-active: #30443a; --ink: #edf1e9; --muted: #a0afa5; --line: #34443d; --accent: #d29278; --accent-dark: #e2a58d; --green: #98c3ac; }
 .scriverse-mobile-app button, .scriverse-mobile-app input, .scriverse-mobile-app select, .scriverse-mobile-app textarea { -webkit-tap-highlight-color: transparent; }
+/* 背景铺满屏幕，固定定位的面板各自避让系统栏。 */
+.scriverse-mobile-app :is(.app-shell, .entity-editor-view, .mobile-local-ai) { padding: var(--safe-insets); }
+.scriverse-mobile-app .auth-view { padding: calc(10px + var(--safe-top)) calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(10px + var(--safe-left)); }
+.scriverse-mobile-app .app-auth-more { top: calc(16px + var(--safe-top)); right: calc(16px + var(--safe-right)); }
+.scriverse-mobile-app .reader-view { padding-inline: var(--safe-left) var(--safe-right); }
+.scriverse-mobile-app .reader-header { padding-top: calc(13px + var(--safe-top)); }
+.scriverse-mobile-app .ai-panel.is-conversation-workspace {
+  padding-left: max(calc(var(--mobile-gutter, 24px) + var(--safe-left)), (100vw - 1040px) / 2);
+  padding-right: max(calc(var(--mobile-gutter, 24px) + var(--safe-right)), (100vw - 1040px) / 2);
+}
+.scriverse-mobile-app #relationship-map-dialog:not(.mobile-graph-fullscreen),
+.scriverse-mobile-app #relationship-galaxy-dialog:not(.mobile-graph-fullscreen) { padding: var(--safe-insets); }
+.scriverse-mobile-app #relationship-map-dialog:not(.mobile-graph-fullscreen) .relationship-map-floating-close { top: calc(25px + var(--safe-top)); right: calc(25px + var(--safe-right)); }
 /* WebKit 会把固定定位 popover 的 fit-content 高度拉伸到整个视口。 */
 .scriverse-mobile-app .toast-region { height: auto; }
 .scriverse-mobile-app :is(#chapter-whitespace-inner, #chapter-line-measure) { -webkit-nbsp-mode: space; }
@@ -73,7 +86,7 @@
 .mobile-sheet-header .eyebrow { color: var(--muted); font-size: 10px; }
 .mobile-sheet-header h2 { margin: 2px 0 0; font-size: 18px; }
 .mobile-sheet-close { flex: 0 0 36px; display: grid; place-items: center; width: 36px; min-height: 36px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--ink); font-size: 20px; }
-.mobile-sheet-commands { display: grid; gap: 4px; padding: 0 12px max(18px, env(safe-area-inset-bottom)); overflow-y: auto; }
+.mobile-sheet-commands { display: grid; gap: 4px; padding: 0 12px 18px; overflow-y: auto; }
 .mobile-command { display: flex; align-items: center; gap: 14px; min-width: 0; min-height: 62px; padding: 12px; border: 0; border-radius: 14px; background: transparent; text-align: left; color: var(--ink); }
 .mobile-command:hover, .mobile-command:focus-visible { background: var(--surface-soft); }
 .mobile-command:disabled { opacity: .4; }
@@ -103,7 +116,7 @@
   .mobile-connection-chip[data-state="offline"] { color: var(--muted); }
   .mobile-connection-chip[data-state="attention"] { color: var(--accent); }
   .scriverse-mobile-app .main-panel { grid-row: 2; }
-  .scriverse-mobile-app .shelf-view, .scriverse-mobile-app .module-view { padding: max(12px, env(safe-area-inset-top)) 14px 24px; }
+  .scriverse-mobile-app .shelf-view, .scriverse-mobile-app .module-view { padding: 12px 14px 24px; }
   .scriverse-mobile-app :is(.shelf-header, .module-header) { gap: 8px; margin-bottom: 12px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
   .scriverse-mobile-app :is(.shelf-header, .module-header) h1 { margin: 0; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
   .scriverse-mobile-app :is(.shelf-header, .module-header) .eyebrow, .scriverse-mobile-app #shelf-view .shelf-header p { display: none; }
@@ -147,17 +160,19 @@
   .scriverse-mobile-app .panel-heading-label { font-size: 18px; }
   .scriverse-mobile-app .tree-item { min-height: 52px; padding-top: 10px; padding-bottom: 10px; border-radius: 10px; }
   .scriverse-mobile-app .mobile-panel-backdrop { top: 66px; bottom: var(--mobile-bottom-space); height: auto; }
-  .scriverse-mobile-app .mobile-bottom-nav { position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 7px 10px max(8px, env(safe-area-inset-bottom)); height: var(--mobile-bottom-space); border-top: 1px solid var(--line); background: var(--panel); }
+  .scriverse-mobile-app .app-shell { padding-bottom: 0; }
+  .scriverse-mobile-app .mobile-bottom-nav { position: fixed; z-index: 40; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 7px calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left)); height: var(--mobile-bottom-space); border-top: 1px solid var(--line); background: var(--panel); }
   .mobile-tab { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 52px; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font: inherit; font-size: 10px; }
   .mobile-tab[aria-current="page"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
   .mobile-tab:disabled { opacity: .35; }
-  .mobile-input-active { --mobile-bottom-space: 0px !important; }
+  .mobile-input-active { --mobile-bottom-space: var(--safe-bottom) !important; }
   .mobile-input-active .mobile-bottom-nav, body:has(.app-shell.ai-workspace-mode) .mobile-bottom-nav, body.auth-pending .mobile-bottom-nav { display: none !important; }
   .scriverse-mobile-app .app-shell.ai-workspace-mode, .scriverse-mobile-app .ai-panel.is-conversation-workspace { height: 100dvh; min-height: 0; }
   .scriverse-mobile-app .ai-panel:not(.is-conversation-workspace) { display: none; }
-  .scriverse-mobile-app .ai-panel.is-conversation-workspace { padding-top: max(4px, env(safe-area-inset-top)); }
+  .scriverse-mobile-app .app-shell.ai-workspace-mode .ai-panel.is-conversation-workspace { padding-block: calc(4px + var(--safe-top)) calc(18px + var(--safe-bottom)); }
+  .scriverse-mobile-app .ai-conversation-switcher-menu { max-height: min(540px, calc(var(--safe-height) - 28px)); }
   .scriverse-mobile-app .ai-feed { padding: 20px 16px; }
-  .scriverse-mobile-app .prompt-box { padding: 12px 14px max(12px, env(safe-area-inset-bottom)); background: var(--panel); }
+  .scriverse-mobile-app .prompt-box { padding: 12px 14px; background: var(--panel); }
   .scriverse-mobile-app #ai-prompt { font-size: 16px; }
   .scriverse-mobile-app #ai-prompt:empty::before { font-size: .75em; }
   .scriverse-mobile-app .dialog { width: calc(100% - 16px); max-height: calc(100dvh - 16px); border-radius: 20px; }
@@ -165,7 +180,7 @@
   .scriverse-mobile-app .dialog-header h2 { margin: 0; font-size: 17px; line-height: 1.35; }
   .scriverse-mobile-app .dialog-header .eyebrow { margin-bottom: 3px; }
   .scriverse-mobile-app .dialog-fields { padding: 18px 20px; }
-  .scriverse-mobile-app .dialog-actions { padding: 16px 20px max(16px, env(safe-area-inset-bottom)); }
+  .scriverse-mobile-app .dialog-actions { padding: 16px 20px; }
   .scriverse-mobile-app .dialog button, .scriverse-mobile-app .dialog select, .scriverse-mobile-app .dialog input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
   .scriverse-mobile-app .dialog :is(.dialog-header, .character-editor-header, .entity-editor-header, .character-section-editor-header) button { min-height: 34px; }
   .scriverse-mobile-app :is(.character-editor-header, .entity-editor-header, .character-section-editor-header) { min-height: 0; padding-block: 8px; gap: 6px; }

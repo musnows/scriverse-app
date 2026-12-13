@@ -1,3 +1,4 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import {
   APP_APPEARANCE_KEY, APP_FONT_SIZES, DEFAULT_APP_FONT_SIZE, readAppFontSize, writeAppFontSize,
   APP_LINE_NUMBERS_KEY, readAppLineNumbers, writeAppLineNumbers, scaleTypographyValue
@@ -9,6 +10,27 @@ let fontSize = readAppFontSize(localStorage);
 const processed = new WeakSet();
 let pendingStyles = false;
 let dialog;
+
+function followSystemBarTheme() {
+  if (!Capacitor.isNativePlatform()) return;
+  const system = matchMedia("(prefers-color-scheme: dark)");
+  const reader = document.getElementById("reader-view");
+  const galaxy = document.getElementById("relationship-galaxy-dialog");
+  function update() {
+    let dark = root.dataset.theme ? root.dataset.theme === "dark" : system.matches;
+    if (reader && !reader.classList.contains("hidden")) dark = reader.dataset.readerTheme === "dark";
+    if (galaxy?.open) dark = true;
+    const style = dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+    void SystemBars.setStyle({ style }).catch(() => console.warn("Could not update system bar contrast"));
+  }
+  const observer = new MutationObserver(update);
+  observer.observe(root, { attributeFilter: ["data-theme"] });
+  if (reader) observer.observe(reader, { attributeFilter: ["class", "data-reader-theme"] });
+  if (galaxy) observer.observe(galaxy, { attributeFilter: ["open"] });
+  system.addEventListener("change", update);
+  window.addEventListener("pageshow", update);
+  update();
+}
 
 function scaleRules(rules) {
   for (const rule of rules) {
@@ -158,6 +180,7 @@ applyLineNumbers(readAppLineNumbers(localStorage));
 document.addEventListener("load", (event) => { if (event.target instanceof HTMLLinkElement) scheduleStyles(); }, true);
 new MutationObserver((records) => { if (records.some((record) => [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.("style, link[rel=stylesheet]") || node.querySelector?.("style, link[rel=stylesheet]"))))) scheduleStyles(); }).observe(root, { childList: true, subtree: true });
 document.addEventListener("DOMContentLoaded", () => {
+  followSystemBarTheme();
   refreshStyles(); createDialog();
   const auth = document.querySelector("#auth-view");
   if (auth) { const more = element("button", "app-auth-more", "更多"); more.type = "button"; more.dataset.appSettings = ""; more.setAttribute("aria-haspopup", "dialog"); more.setAttribute("aria-controls", "app-settings-dialog"); auth.append(more); }

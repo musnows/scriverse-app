@@ -1,4 +1,23 @@
-:root { --app-font-scale: .9; }
+:root {
+  --app-font-scale: .9;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-insets: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  --safe-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  --safe-width: calc(100vw - var(--safe-left) - var(--safe-right));
+}
+/* 弹窗遮罩覆盖整屏，内容在安全区内居中。 */
+:root dialog:modal:not(.onboarding-dialog, .relationship-map-dialog, .galaxy-dialog) {
+  inset: var(--safe-insets);
+  max-width: calc(var(--safe-width) - 16px);
+  max-height: calc(var(--safe-height) - 16px);
+}
+:root dialog.mobile-command-sheet:modal {
+  max-width: calc(var(--safe-width) - 24px);
+  max-height: min(84dvh, 760px, calc(var(--safe-height) - 24px));
+}
 .app-launcher { font-size: 16px; }
 .app-settings-dialog { width: min(480px, calc(100% - 24px)); max-width: calc(100% - 24px); max-height: calc(100dvh - 24px); margin: auto; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 20px; background: var(--panel, var(--surface)); color: var(--ink); }
 .app-settings-dialog::backdrop { background: #15251f70; }

@@ -60,3 +60,11 @@ test("the app security policy is active before appearance scripts execute on eve
     assert.match(html, /script-src 'self'/u);
   }
 });
+
+test("all native app pages opt into the full viewport and shared safe areas", async () => {
+  for (const path of ["index.html", "workspace.html", "local-ai/index.html"]) {
+    const html = await readFile(new URL(`../dist/public/${path}`, import.meta.url), "utf8");
+    assert.match(html, /<meta name="viewport" content="[^"]*viewport-fit=cover"/u, path);
+    assert.match(html, /href="\/app-appearance\.css\?v=20261213-edge-to-edge-v1/u, path);
+  }
+});

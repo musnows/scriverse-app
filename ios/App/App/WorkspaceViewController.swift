@@ -114,11 +114,12 @@ final class WorkspaceViewController: CAPBridgeViewController {
         view = container
         webView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(webView)
-        let safe = container.safeAreaLayoutGuide
+        // 页面负责避让安全区，键盘弹出时才缩短网页视口。
+        container.keyboardLayoutGuide.usesBottomSafeArea = false
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: safe.topAnchor),
+            webView.topAnchor.constraint(equalTo: container.topAnchor),
             webView.bottomAnchor.constraint(equalTo: container.keyboardLayoutGuide.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor), webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
+            webView.leadingAnchor.constraint(equalTo: container.leadingAnchor), webView.trailingAnchor.constraint(equalTo: container.trailingAnchor)
         ])
     }
 

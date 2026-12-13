@@ -64,6 +64,28 @@ final class WorkspaceTests: XCTestCase {
         return web
     }
 
+    @MainActor func testEdgeToEdgeWorkspace() async throws {
+        let web = try await connectedWorkspace()
+        let window = try XCTUnwrap(web.window)
+        let frame = web.convert(web.bounds, to: window)
+        XCTAssertEqual(frame.minY, 0, accuracy: 1)
+        XCTAssertEqual(frame.maxY, window.bounds.maxY, accuracy: 1)
+        let safe = window.safeAreaLayoutGuide.layoutFrame
+        let result = try await web.evaluateJavaScript("""
+            ({
+                top: document.querySelector('.shelf-header').getBoundingClientRect().top,
+                bottom: document.querySelector('#mobile-bottom-nav button').getBoundingClientRect().bottom,
+                edge: document.querySelector('#mobile-bottom-nav').getBoundingClientRect().bottom
+            })
+            """)
+        let bounds = try XCTUnwrap(result as? [String: Double])
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(bounds["top"]), safe.minY - 1)
+        if window.bounds.width <= 800 {
+            XCTAssertEqual(try XCTUnwrap(bounds["edge"]), window.bounds.maxY, accuracy: 1)
+            XCTAssertLessThanOrEqual(try XCTUnwrap(bounds["bottom"]), safe.maxY + 1)
+        }
+    }
+
     @MainActor func testInstalledLauncherAndLocalAIKeychain() async throws {
         let web = try await launcher()
         _ = try await web.evaluateJavaScript("document.querySelector('#app-more-button').click(); document.querySelector('#local-ai-open').click()")
