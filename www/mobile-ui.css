@@ -8,6 +8,10 @@
 .scriverse-mobile-app .app-auth-more { top: calc(16px + var(--safe-top)); right: calc(16px + var(--safe-right)); }
 .scriverse-mobile-app .reader-view { padding-inline: var(--safe-left) var(--safe-right); }
 .scriverse-mobile-app .reader-header { padding-top: calc(13px + var(--safe-top)); }
+@media (max-width: 850px) {
+  .scriverse-mobile-app #reader-close { width: fit-content; }
+  .scriverse-mobile-app #reader-close::before { margin-right: 7px; }
+}
 .scriverse-mobile-app .ai-panel.is-conversation-workspace {
   padding-left: max(calc(var(--mobile-gutter, 24px) + var(--safe-left)), (100vw - 1040px) / 2);
   padding-right: max(calc(var(--mobile-gutter, 24px) + var(--safe-right)), (100vw - 1040px) / 2);

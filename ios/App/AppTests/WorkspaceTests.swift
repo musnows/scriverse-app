@@ -139,6 +139,22 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(disabled as? Bool, true)
     }
 
+    @MainActor func testReaderBackLabelFitsLandscapePhone() async throws {
+        let launcherView = try await launcher()
+        let configuration = launcherView.configuration
+        configuration.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 844, height: 390), configuration: configuration)
+        let root = try XCTUnwrap(launcherView.url?.deletingLastPathComponent())
+        web.load(URLRequest(url: root.appendingPathComponent("workspace.html")))
+        try await wait("document.readyState === 'complete' && !!document.querySelector('#reader-close')", in: web)
+        let result = try await web.evaluateJavaScript("""
+            document.querySelector('#reader-view').classList.remove('hidden');
+            const back = document.querySelector('#reader-close');
+            innerWidth === 844 && back.clientWidth > 0 && back.scrollWidth <= back.clientWidth
+            """)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
     @MainActor func testWorkspaceConfirmationFitsTheWebView() async throws {
         let web = try await launcher()
         let root = try XCTUnwrap(web.url?.deletingLastPathComponent())
