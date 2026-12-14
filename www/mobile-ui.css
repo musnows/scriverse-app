@@ -21,6 +21,9 @@
 .scriverse-mobile-app #relationship-map-dialog:not(.mobile-graph-fullscreen) .relationship-map-floating-close { top: calc(25px + var(--safe-top)); right: calc(25px + var(--safe-right)); }
 /* WebKit 会把固定定位 popover 的 fit-content 高度拉伸到整个视口。 */
 .scriverse-mobile-app .toast-region { height: auto; }
+/* 让系统直接滚动输入框来显示光标，行号和空白符只跟随它的滚动位置。 */
+.scriverse-mobile-app .chapter-editor-scroll { grid-template-rows: minmax(0, 1fr); overflow: clip; }
+.scriverse-mobile-app #chapter-content { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .scriverse-mobile-app :is(#chapter-whitespace-inner, #chapter-line-measure) { -webkit-nbsp-mode: space; }
 .scriverse-mobile-app #chapter-line-measure textarea {
   display: block;

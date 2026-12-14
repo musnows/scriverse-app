@@ -207,7 +207,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertTrue((result as? String)?.contains("[DONE]") == true)
     }
 
-    @MainActor func testChapterGutterFollowsWrappedTextAndEmptyLines() async throws {
+    @MainActor private func openChapterEditor() async throws -> WKWebView {
         let web = try await connectedWorkspace()
         _ = try await web.evaluateJavaScript("document.querySelector('[aria-label=\"打开 星海纪事\"]').click()")
         try await wait("document.querySelector('#welcome-directory-button')?.offsetWidth > 0", in: web)
@@ -215,6 +215,64 @@ final class WorkspaceTests: XCTestCase {
         try await wait("!!document.querySelector('#novel-tree [data-chapter-id]')", in: web)
         _ = try await web.evaluateJavaScript("document.querySelector('#novel-tree [data-chapter-id]').click()")
         try await wait("document.querySelector('#chapter-content')?.value.length > 0 && document.querySelector('#chapter-content').offsetWidth > 0", in: web)
+        return web
+    }
+
+    @MainActor func testEditingKeepsVisibleRowsAndTouchSelection() async throws {
+        let web = try await openChapterEditor()
+        let result = try await web.callAsyncJavaScript("""
+            const input = document.querySelector('#chapter-content');
+            const edit = document.querySelector('#chapter-edit-button');
+            const original = input.value;
+            const frame = () => new Promise(requestAnimationFrame);
+            try {
+                input.value = '远处的路灯亮了起来。'.repeat(400);
+                window.dispatchEvent(new Event('resize'));
+                await frame();
+                input.scrollTop = Math.floor(input.scrollHeight / 2);
+                await frame();
+                const before = input.scrollTop;
+                edit.click();
+                const caret = input.selectionEnd;
+                const selected = [caret, caret + 3];
+                input.setSelectionRange(...selected);
+                const menu = new PointerEvent('contextmenu', { pointerType: 'touch', bubbles: true, cancelable: true });
+                const nativeMenu = input.dispatchEvent(menu);
+                const checks = {
+                    scrollable: before > 0 && input.clientHeight <= document.querySelector('#chapter-editor-scroll').clientHeight,
+                    anchored: Math.abs(input.scrollTop - before) < 2 && caret > 0 && caret < input.value.length,
+                    selection: nativeMenu && input.selectionStart === selected[0] && input.selectionEnd === selected[1]
+                };
+                // 模拟将粘贴报告为普通输入的 WebView，并在插入点之后保留足够长的正文。
+                const paste = '河边的石桥亮起了灯。'.repeat(160);
+                input.setRangeText(paste, caret, caret + 3, 'end');
+                input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: paste }));
+                await frame();
+                const probe = input.cloneNode(false);
+                probe.removeAttribute('id');
+                probe.style.cssText = 'position:fixed; visibility:hidden; min-height:0; height:0';
+                const style = getComputedStyle(input);
+                for (const key of ['width', 'padding', 'fontSize', 'lineHeight', 'letterSpacing']) probe.style[key] = style[key];
+                probe.value = input.value.slice(0, input.selectionEnd);
+                input.parentElement.append(probe);
+                const bottom = probe.scrollHeight - parseFloat(style.paddingBottom) - input.scrollTop;
+                probe.remove();
+                checks.paste = input.selectionEnd === caret + paste.length && bottom > 0 && bottom <= input.clientHeight + 1;
+                return checks;
+            } finally {
+                input.value = original;
+                if (!input.readOnly) edit.click();
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let checks = try XCTUnwrap(result as? [String: Bool])
+        XCTAssertEqual(checks["scrollable"], true)
+        XCTAssertEqual(checks["anchored"], true)
+        XCTAssertEqual(checks["selection"], true)
+        XCTAssertEqual(checks["paste"], true)
+    }
+
+    @MainActor func testChapterGutterFollowsWrappedTextAndEmptyLines() async throws {
+        let web = try await openChapterEditor()
         let boundary = "　　" + String(repeating: "帆", count: 14) + "\u{00a0}"
         let lines = ["", "林舟", "", "星港", String(repeating: "Starlight", count: 12),
                      String(repeating: "窗外的飞船点亮了信号灯。", count: 6), boundary, boundary, "下一行", ""]

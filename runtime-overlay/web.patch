@@ -30,14 +30,21 @@ diff --git a/public/app.js b/public/app.js
 index d781f9c..49b4cc1 100644
 --- a/public/app.js
 +++ b/public/app.js
-@@ -23,5 +23,6 @@
+@@ -23,11 +23,9 @@
  import { aiRequestTargetsState, createAiRequestAbortError, createAiRequestManager, isAiRequestCancellation } from "/ai-request-manager.js?v=20260905-question-stream-v2";
  import { calculateLineNumberTextOffset, calculateLineNumberTop } from "/line-number-layout.js?v=20260713-row-box-alignment";
 -import { buildChapterLineMirror, findChapterLineWindow } from "/chapter-editor-virtualization.js?v=20260810-visible-lines-v1";
-+import { measureMobileChapter } from "/mobile-chapter-layout.js?v=20261212-native-rows-v1";
++import { focusMobileChapter, measureMobileChapter, revealMobileCaret } from "/mobile-chapter-layout.js?v=20261215-caret-v1";
 +import { buildChapterLineMirror, findChapterLineWindow } from "/chapter-editor-virtualization.js?v=20261212-wrap-geometry-v2";
  import { CHAPTER_PARAGRAPH_INDENT, calculateChapterCaretScroll, chapterLineIndexAtOffset, insertIndentedParagraph } from "/chapter-editor-behavior.js?v=20260828-centered-scroll-v1";
  import {
+-  calculateChapterEditorContentHeight,
+-  chapterLineNumberLayerTransform,
+   needsChapterLineVirtualWindowRefresh,
+-  readChapterEditorScrollMetrics,
+-  transferNestedEditorScroll
++  readChapterEditorScrollMetrics
+ } from "/chapter-editor-scroll.js?v=20260916-line-scroll-bind-v1";
 @@ -41,6 +41,7 @@ import {
  } from "/foreshadow-reminder.js?v=20260812-editor-reminder-v1";
  import { buildVditorLineNumberRows } from "/vditor-line-number-layout.js?v=20260729-vditor-line-numbers-v3";
@@ -431,6 +438,42 @@ index d781f9c..49b4cc1 100644
  
  function createEditorDirtyTracker(initialSnapshot = "") {
    let savedSnapshot = String(initialSnapshot);
+@@ -2292,4 +2608,15 @@ function enterChapterEditMode() {
+   if (!sameChapterSnapshot(draft, lastSavedChapterSnapshot)) scheduleChapterAutoSave(120);
+   else setSaveState("已保存");
+-  $("#chapter-content").focus();
++  const input = $("#chapter-content");
++  focusMobileChapter(input, chapterCaretLayout(input));
++}
++
++function chapterCaretLayout(input) {
++  const measure = $("#chapter-line-measure");
++  const style = getComputedStyle(input);
++  const lineHeight = parseFloat(style.lineHeight);
++  const paddingTop = parseFloat(style.paddingTop);
++  const layout = prepareChapterLineLayout(input, measure, style);
++  const bounds = createChapterLineBoundsGetter(layout, measure, lineHeight);
++  return { lineHeight, getBottom: offset => bounds.getCaretBottom(offset) + paddingTop };
+ }
+@@ -2391,4 +2714,4 @@
+ function getChapterEditorScroller() {
+   // 行号与正文只允许这个容器滚动。
+-  return $("#chapter-editor-scroll");
++  return $("#chapter-content");
+ }
+@@ -2396,11 +2719,9 @@
+ function syncChapterLineNumberScroll() {
+   const scroller = getChapterEditorScroller();
+-  const input = $("#chapter-content");
+   const inner = $("#chapter-line-numbers-inner");
+   const whitespace = $("#chapter-whitespace-inner");
+   if (!scroller || !inner) return;
+-  if (input) transferNestedEditorScroll(input, scroller);
+   const metrics = readChapterEditorScrollMetrics(scroller);
+-  const layerTransform = chapterLineNumberLayerTransform();
++  const layerTransform = `translateY(${-scroller.scrollTop}px)`;
+   inner.style.transform = layerTransform;
+   inner.dataset.scrollTop = String(metrics.scrollTop);
 @@ -2442,5 +2760,5 @@
    const firstLineTop = getLineBounds(lineWindow.start).top;
    Object.assign(inner.style, {
@@ -510,6 +553,20 @@ index d781f9c..49b4cc1 100644
 +  if (layout.getLineBounds) return layout;
    const textNode = measure.firstChild;
    const measureRect = measure.getBoundingClientRect();
+@@ -2525,3 +2843,13 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
+   return {
+     measureHeight: contentHeight,
++    getCaretBottom(offset) {
++      const index = chapterLineIndexAtOffset(layout.value, offset);
++      const range = document.createRange();
++      // 文本镜像在每个逻辑行的开头多放了一个零宽标记。
++      range.setStart(textNode, offset + index + 1);
++      range.collapse(true);
++      const rect = range.getBoundingClientRect();
++      if (!rect.height) return this.getLineBounds(index).bottom;
++      return rect.bottom - measureRect.top + (lineHeight - rect.height) / 2;
++    },
+     getLineBounds(index) {
 @@ -2530,7 +2848,8 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
        const range = document.createRange();
        const start = layout.offsets[index];
@@ -519,7 +576,7 @@ index d781f9c..49b4cc1 100644
        range.setEnd(textNode, start + layout.lines[index].length + 1);
        const rects = [...range.getClientRects()].filter((rect) => rect.height > 0);
        let top;
-@@ -2564,12 +2882,11 @@
+@@ -2564,26 +2930,12 @@
    if (!input || !inner || !measure || !scroller || input.clientWidth === 0) return;
    const style = getComputedStyle(input);
 -  const contentWidth = Math.max(1, input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
@@ -531,17 +588,50 @@ index d781f9c..49b4cc1 100644
    const numberTextOffset = calculateLineNumberTextOffset(lineHeight, numberLineHeight);
 -  const layout = prepareChapterLineLayout(input, measure, style, contentWidth);
 +  const layout = prepareChapterLineLayout(input, measure, style);
-   const paddingBottom = parseFloat(style.paddingBottom) || 0;
+-  const paddingBottom = parseFloat(style.paddingBottom) || 0;
    const { getLineBounds, measureHeight } = createChapterLineBoundsGetter(layout, measure, lineHeight);
-@@ -2687,7 +3005,6 @@
-     const style = getComputedStyle(input);
-     const paddingTop = parseFloat(style.paddingTop) || 0;
+-  const nextHeight = calculateChapterEditorContentHeight({
+-    measureHeight,
+-    paddingTop,
+-    paddingBottom,
+-    viewportHeight: scroller.clientHeight
+-  });
+-  const nextHeightPx = `${nextHeight}px`;
+-  if (input.style.height !== nextHeightPx) {
+-    const savedScrollTop = scroller.scrollTop;
+-    input.style.height = nextHeightPx;
+-    scroller.scrollTop = savedScrollTop;
+-  }
+   const metrics = readChapterEditorScrollMetrics(scroller);
+   if (Number.isInteger(targetLineIndex)) {
+@@ -2679,18 +3031,15 @@
+-function scheduleChapterCaretScroll() {
+-  if (!state.work?.editorTypewriterModeEnabled || chapterCaretScrollFrame !== null) return;
++function scheduleChapterCaretScroll(revealOnly = false) {
++  if (chapterCaretScrollFrame !== null) return;
+   chapterCaretScrollFrame = requestAnimationFrame(() => {
+     chapterCaretScrollFrame = null;
+     const input = $("#chapter-content");
+-    const measure = $("#chapter-line-measure");
+     const scroller = getChapterEditorScroller();
+-    if (!state.work?.editorTypewriterModeEnabled || document.activeElement !== input || !scroller || input.readOnly || input.clientWidth === 0 || scroller.clientHeight === 0) return;
+-    const style = getComputedStyle(input);
+-    const paddingTop = parseFloat(style.paddingTop) || 0;
 -    const contentWidth = Math.max(1, input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
-     const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.55;
+-    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.55;
 -    const layout = prepareChapterLineLayout(input, measure, style, contentWidth);
-+    const layout = prepareChapterLineLayout(input, measure, style);
-     const { getLineBounds } = createChapterLineBoundsGetter(layout, measure, lineHeight);
-     const lineIndex = Math.min(layout.lines.length - 1, chapterLineIndexAtOffset(input.value, input.selectionEnd));
+-    const { getLineBounds } = createChapterLineBoundsGetter(layout, measure, lineHeight);
+-    const lineIndex = Math.min(layout.lines.length - 1, chapterLineIndexAtOffset(input.value, input.selectionEnd));
+-    const caretBottom = getLineBounds(lineIndex).bottom + paddingTop;
++    if (document.activeElement !== input || input.readOnly || !input.clientWidth || !input.clientHeight) return;
++    const caret = chapterCaretLayout(input);
++    if (revealOnly || !state.work?.editorTypewriterModeEnabled) {
++      revealMobileCaret(input, caret);
++      return;
++    }
++    const caretBottom = caret.getBottom(input.selectionEnd);
+     const metrics = readChapterEditorScrollMetrics(scroller);
+     const nextScrollTop = calculateChapterCaretScroll({
 @@ -3191,7 +3509,7 @@ function createAiChatTabState(input = {}) {
    const feed = input.feed ?? createAiChatFeed();
    bindAiFeedAutoScroll(feed);
@@ -2303,6 +2393,39 @@ index d781f9c..49b4cc1 100644
      state.user = null;
      state.csrfToken = null;
      window.location.reload();
+@@ -22480,12 +23763,13 @@
+   scheduleChapterLineNumbers(chapterLineInputRenderDelay);
+-  scheduleChapterCaretScroll();
++  // 部分输入法把粘贴当作普通输入。提交后统一检查光标，组词期间交由系统维护选区。
++  if (!event.isComposing) scheduleChapterCaretScroll(event.inputType === "insertFromPaste" || event.inputType === "deleteByCut");
+   setAiContextMeter(null);
+ });
+ $("#chapter-content").addEventListener("select", () => setAiContextMeter(null));
+ $("#chapter-content").addEventListener("scroll", syncChapterLineNumberScroll);
+-$("#chapter-editor-scroll").addEventListener("scroll", syncChapterLineNumberScroll, { passive: true });
+ $("#chapter-content").addEventListener("contextmenu", (event) => {
+-  if (!state.chapter) return;
++  // 触摸长按由系统处理选区和剪贴板，行号区仍可打开引用菜单。
++  if (!state.chapter || event.pointerType !== "mouse") return;
+   showLineCitationMenu(event, lineIndexAtPointer(event.clientY));
+ });
+ $("#chapter-line-numbers-inner").addEventListener("pointerdown", (event) => {
+@@ -22578,3 +23861,14 @@
+ setupPanelResize($("#ai-panel-resize"), "ai");
+-if (typeof ResizeObserver !== "undefined") new ResizeObserver(scheduleChapterLineNumbers).observe($("#chapter-editor-scroll"));
++if (typeof ResizeObserver !== "undefined") {
++  const input = $("#chapter-content");
++  let previousHeight = input.clientHeight;
++  let previousWidth = input.clientWidth;
++  new ResizeObserver(() => {
++    const reflow = input.clientHeight < previousHeight || input.clientWidth !== previousWidth;
++    if (reflow && document.activeElement === input) scheduleChapterCaretScroll(true);
++    previousHeight = input.clientHeight;
++    previousWidth = input.clientWidth;
++    scheduleChapterLineNumbers();
++  }).observe(input);
++}
+ if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncMobileAiPanelSafeTop).observe($("#chapter-foreshadow-reminder"));
 @@ -23555,6 +24798,11 @@ $("#reader-viewport").addEventListener("scroll", () => {
  }, { passive: true });
  document.addEventListener("visibilitychange", () => {
