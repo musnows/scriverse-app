@@ -139,7 +139,7 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(disabled as? Bool, true)
     }
 
-    @MainActor func testReaderBackLabelFitsLandscapePhone() async throws {
+    @MainActor private func landscapeWorkspace() async throws -> WKWebView {
         let launcherView = try await launcher()
         let configuration = launcherView.configuration
         configuration.websiteDataStore = .nonPersistent()
@@ -147,6 +147,23 @@ final class WorkspaceTests: XCTestCase {
         let root = try XCTUnwrap(launcherView.url?.deletingLastPathComponent())
         web.load(URLRequest(url: root.appendingPathComponent("workspace.html")))
         try await wait("document.readyState === 'complete' && !!document.querySelector('#reader-close')", in: web)
+        return web
+    }
+
+    @MainActor func testLandscapeModuleButtonStaysInHeader() async throws {
+        let web = try await landscapeWorkspace()
+        let result = try await web.evaluateJavaScript("""
+            document.querySelector('#app').classList.remove('shelf-mode');
+            const header = document.querySelector('.topbar').getBoundingClientRect();
+            const tab = document.querySelector('#mobile-module-tab').getBoundingClientRect();
+            const actions = document.querySelector('.top-actions').getBoundingClientRect();
+            tab.width > 0 && tab.bottom <= header.bottom && tab.right <= actions.left
+            """)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
+    @MainActor func testReaderBackLabelFitsLandscapePhone() async throws {
+        let web = try await landscapeWorkspace()
         let result = try await web.evaluateJavaScript("""
             document.querySelector('#reader-view').classList.remove('hidden');
             const back = document.querySelector('#reader-close');

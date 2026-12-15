@@ -263,7 +263,9 @@
 @media (max-width: 800px) { .scriverse-mobile-app button:disabled { opacity: .45; } }
 .scriverse-mobile-app .topbar .brand-block { display: none !important; }
 .scriverse-mobile-app .topbar { grid-template-columns: minmax(0, 1fr) auto; }
-.app-wide-more { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); font: inherit; font-size: 13px; }
+.app-wide-more, .scriverse-mobile-app .mobile-module-tab { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); font: inherit; font-size: 13px; }
+/* 横屏手机在顶部操作区左侧显示模块入口，避免悬浮按钮覆盖正文工具栏。 */
+.scriverse-mobile-app .mobile-module-tab { position: static; grid-area: 1 / 1; justify-self: start; width: auto; height: 40px; writing-mode: horizontal-tb; }
 .mobile-more-identity { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 0 8px 8px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .mobile-more-identity img { width: 32px; height: 32px; border-radius: 8px; }
 .mobile-more-identity-copy { display: grid; gap: 4px; min-width: 0; }
