@@ -644,6 +644,8 @@ public class MobileWorkflowTest {
         chooseFirstChapter();
         Rect expanded = find(By.res("chapter-content")).getVisibleBounds();
         assertFalse(fontMetrics().getBoolean("gutterVisible"));
+        int textY = expanded.top + Math.round(24 * context.getResources().getDisplayMetrics().density);
+        assertNoLineMenuOnText(expanded.centerX(), textY);
         workspaceFontSettings();
         assertFalse(fontMetrics().getBoolean("lineNumbers"));
         clickId("app-line-numbers");
@@ -652,6 +654,21 @@ public class MobileWorkflowTest {
         assertTrue(fontMetrics().getBoolean("gutterVisible"));
         Rect numbered = find(By.res("chapter-content")).getVisibleBounds();
         assertTrue("Hiding numbers must reclaim the gutter", expanded.width() > numbered.width());
+        Rect line = find(By.desc("选择第 1 行")).getVisibleBounds();
+        assertNoLineMenuOnText(numbered.centerX(), line.centerY());
+        device.click(line.centerX(), line.centerY());
+        assertFalse("A short tap opened the line menu", device.hasObject(By.res("line-citation-menu")));
+        device.swipe(line.centerX(), line.centerY(), line.centerX(), line.centerY(), 160);
+        find(By.res("line-citation-menu"));
+        assertEquals("第 1 行", find(By.res("line-citation-label")).getText());
+        device.click(numbered.centerX(), numbered.centerY());
+    }
+
+    private void assertNoLineMenuOnText(int x, int y) {
+        device.swipe(x, y, x, y, 160);
+        device.waitForIdle(800);
+        assertFalse("Text selection opened the line menu", device.hasObject(By.res("line-citation-menu")));
+        device.click(x, y);
     }
 
     @Test public void globalFontSizingAcrossPages() throws Exception {

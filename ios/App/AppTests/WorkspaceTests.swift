@@ -253,8 +253,11 @@ final class WorkspaceTests: XCTestCase {
                 const caret = input.selectionEnd;
                 const selected = [caret, caret + 3];
                 input.setSelectionRange(...selected);
-                const menu = new PointerEvent('contextmenu', { pointerType: 'touch', bubbles: true, cancelable: true });
-                const nativeMenu = input.dispatchEvent(menu);
+                // 某些手机会把触摸长按上报成鼠标事件，正文区应始终交给系统。
+                const nativeMenu = ['touch', 'mouse', 'pen', ''].every(pointerType => {
+                    const event = new PointerEvent('contextmenu', { pointerType, bubbles: true, cancelable: true });
+                    return input.dispatchEvent(event) && document.querySelector('#line-citation-menu').classList.contains('hidden');
+                });
                 const checks = {
                     scrollable: before > 0 && input.clientHeight <= document.querySelector('#chapter-editor-scroll').clientHeight,
                     anchored: Math.abs(input.scrollTop - before) < 2 && caret > 0 && caret < input.value.length,
