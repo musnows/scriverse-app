@@ -97,7 +97,7 @@ struct WorkspaceRequest {
         token = try profile?.session()["token"] as? String
         var request = URLRequest(url: url, timeoutInterval: Double(min(3_600_000, max(1000, timeout))) / 1000)
         request.httpMethod = method
-        let reserved = ["cookie", "cookie2", "host", "origin", "referer", "content-length", "connection", "transfer-encoding", "proxy-authorization"]
+        let reserved = ["cookie", "cookie2", "host", "origin", "referer", "content-length", "connection", "transfer-encoding", "proxy-authorization", "accept-encoding"]
         for (name, value) in headers {
             let lower = name.lowercased()
             guard !reserved.contains(lower), !(profile != nil && lower == "authorization") else { continue }
@@ -106,7 +106,11 @@ struct WorkspaceRequest {
             }
             request.setValue(value, forHTTPHeaderField: name)
         }
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        // 普通工作区请求由 URLSession 协商编码并透明解压。
+        let events = request.value(forHTTPHeaderField: "Accept")?.lowercased().contains("text/event-stream") == true
+        if profile == nil || events || request.value(forHTTPHeaderField: "Range") != nil {
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        }
         if login, let profile {
             guard var input = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw WorkspaceError.invalidInput }
             input["desktopId"] = deviceID

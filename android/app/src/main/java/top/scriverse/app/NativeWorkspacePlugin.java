@@ -244,6 +244,7 @@ public class NativeWorkspacePlugin extends Plugin {
             Iterator<String> names = headers.keys();
             while (names.hasNext()) {
                 String name = names.next();
+                if (name.equalsIgnoreCase("accept-encoding")) continue;
                 if (name.equalsIgnoreCase("cookie") || name.equalsIgnoreCase("host") || name.equalsIgnoreCase("origin") || name.equalsIgnoreCase("referer") || name.equalsIgnoreCase("content-length") || (serverRequest && name.equalsIgnoreCase("authorization"))) continue;
                 connection.setRequestProperty(name, headers.optString(name));
             }
@@ -251,7 +252,10 @@ public class NativeWorkspacePlugin extends Plugin {
                 String token = sessionForOrigin(activeProfile, origin).optString("token", "");
                 if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
             }
-            connection.setRequestProperty("Accept-Encoding", "identity");
+            // 工作区普通请求交给 HttpURLConnection 协商并透明解压 gzip。
+            if (!serverRequest || call.getBoolean("stream", false) || connection.getRequestProperty("Range") != null) {
+                connection.setRequestProperty("Accept-Encoding", "identity");
+            }
             requests.put(requestId, connection);
             if (body.length > 0) {
                 connection.setDoOutput(true);

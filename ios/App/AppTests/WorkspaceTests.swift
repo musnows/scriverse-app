@@ -4,6 +4,20 @@ import XCTest
 @testable import App
 
 final class WorkspaceTests: XCTestCase {
+    func testWorkspaceNegotiatesCompressionExceptForStreamsAndRanges() throws {
+        let profile = try WorkspaceProfile(id: UUID().uuidString, origin: "https://first.example", version: "1.2.2", offline: false)
+        func encoding(_ url: String, _ headers: [String: String]) throws -> String? {
+            let job = try WorkspaceRequest(url: WorkspaceProfile.networkURL(url), method: "GET", headers: headers,
+                                           body: Data(), timeout: 1000, active: profile, deviceID: "test-device")
+            return job.request.value(forHTTPHeaderField: "Accept-Encoding")
+        }
+        let url = "https://first.example/api/works"
+        XCTAssertNil(try encoding(url, ["accept-encoding": "identity"]))
+        XCTAssertEqual(try encoding(url, ["Accept": "text/event-stream"]), "identity")
+        XCTAssertEqual(try encoding(url, ["Range": "bytes=0-10"]), "identity")
+        XCTAssertEqual(try encoding("https://other.example/api/works", [:]), "identity")
+    }
+
     func testInvalidEndpointsAndMediaPathsAreRejected() throws {
         let id = UUID().uuidString
         for value in ["file:///private/test", "data:text/plain,test", "https://test@example.org", "https://example.org/#fragment"] {
