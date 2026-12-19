@@ -27,7 +27,7 @@ index 85a0c55..4b3fc95 100644
    throw new Error("当前浏览器不支持剪贴板写入");
  }
 diff --git a/public/app.js b/public/app.js
-index d781f9c..49b4cc1 100644
+index d781f9cc..15e24eaa 100644
 --- a/public/app.js
 +++ b/public/app.js
 @@ -23,11 +23,9 @@
@@ -385,6 +385,15 @@ index d781f9c..49b4cc1 100644
  let platformAiProtocolOptions = [];
  
  const aiRequestManager = createAiRequestManager();
+@@ -331,7 +633,7 @@ let readingReturnRoute = null;
+ let readingPreviousFocus = null;
+ let readingPositionSaveTimer = null;
+ let readingResizeFrame = null;
+-const readingVolumeDirectoryConcurrency = 4;
++const volumeChapterPageSize = 20;
+
+ let timelineMultiSelectEnabled = false;
+ let timelineActiveTrackId = null;
 @@ -547,6 +851,14 @@ function applyWorkAccessMode() {
    $("#ai-scene-present").readOnly = aiReadOnly;
    $("#ai-scene-time").readOnly = aiReadOnly;
@@ -455,13 +464,14 @@ index d781f9c..49b4cc1 100644
 +  const bounds = createChapterLineBoundsGetter(layout, measure, lineHeight);
 +  return { lineHeight, getBottom: offset => bounds.getCaretBottom(offset) + paddingTop };
  }
-@@ -2391,4 +2714,4 @@
+@@ -2390,18 +2717,16 @@ function setModuleNavExpanded(expanded) {
+
  function getChapterEditorScroller() {
    // 行号与正文只允许这个容器滚动。
 -  return $("#chapter-editor-scroll");
 +  return $("#chapter-content");
  }
-@@ -2396,11 +2719,9 @@
+
  function syncChapterLineNumberScroll() {
    const scroller = getChapterEditorScroller();
 -  const input = $("#chapter-content");
@@ -474,6 +484,7 @@ index d781f9c..49b4cc1 100644
 +  const layerTransform = `translateY(${-scroller.scrollTop}px)`;
    inner.style.transform = layerTransform;
    inner.dataset.scrollTop = String(metrics.scrollTop);
+   if (whitespace) {
 @@ -2442,5 +2760,5 @@
    const firstLineTop = getLineBounds(lineWindow.start).top;
    Object.assign(inner.style, {
@@ -503,7 +514,8 @@ index d781f9c..49b4cc1 100644
      overflowWrap: style.overflowWrap,
      wordBreak: style.wordBreak
    });
-@@ -2499,5 +2817,7 @@
+@@ -2498,21 +2828,51 @@ function prepareChapterLineLayout(input, measure, style, contentWidth) {
+     style.lineHeight,
      style.letterSpacing,
      style.tabSize,
 +    style.whiteSpace,
@@ -511,7 +523,6 @@ index d781f9c..49b4cc1 100644
      style.overflowWrap,
      style.wordBreak
    ]);
-@@ -2504,14 +2836,42 @@ function prepareChapterLineLayout(input, measure, style, contentWidth) {
 -  if (!chapterLineLayout || chapterLineLayout.value !== value) {
 +  if (!chapterLineLayout || chapterLineLayout.value !== value || chapterLineLayout.styleKey !== styleKey) {
 +    const native = measureMobileChapter(measure, value, parseFloat(style.lineHeight));
@@ -558,7 +569,9 @@ index d781f9c..49b4cc1 100644
 +  if (layout.getLineBounds) return layout;
    const textNode = measure.firstChild;
    const measureRect = measure.getBoundingClientRect();
-@@ -2525,3 +2843,13 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
+   const contentHeight = Number.isFinite(targetHeight) && targetHeight > 0 ? targetHeight : measureRect.height;
+@@ -2524,12 +2884,23 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
+   }
    return {
      measureHeight: contentHeight,
 +    getCaretBottom(offset) {
@@ -572,7 +585,8 @@ index d781f9c..49b4cc1 100644
 +      return rect.bottom - measureRect.top + (lineHeight - rect.height) / 2;
 +    },
      getLineBounds(index) {
-@@ -2530,7 +2848,8 @@ function createChapterLineBoundsGetter(layout, measure, lineHeight, targetHeight
+       const cached = layout.bounds.get(index);
+       if (cached) return cached;
        const range = document.createRange();
        const start = layout.offsets[index];
 -      range.setStart(textNode, start);
@@ -581,7 +595,8 @@ index d781f9c..49b4cc1 100644
        range.setEnd(textNode, start + layout.lines[index].length + 1);
        const rects = [...range.getClientRects()].filter((rect) => rect.height > 0);
        let top;
-@@ -2564,26 +2930,12 @@
+@@ -2563,28 +2934,14 @@ function renderChapterLineNumbers({ targetLineIndex = null } = {}) {
+   const scroller = getChapterEditorScroller();
    if (!input || !inner || !measure || !scroller || input.clientWidth === 0) return;
    const style = getComputedStyle(input);
 -  const contentWidth = Math.max(1, input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
@@ -592,8 +607,8 @@ index d781f9c..49b4cc1 100644
    inner.style.top = `${calculateLineNumberTop(paddingTop, lineHeight, numberLineHeight)}px`;
    const numberTextOffset = calculateLineNumberTextOffset(lineHeight, numberLineHeight);
 -  const layout = prepareChapterLineLayout(input, measure, style, contentWidth);
-+  const layout = prepareChapterLineLayout(input, measure, style);
 -  const paddingBottom = parseFloat(style.paddingBottom) || 0;
++  const layout = prepareChapterLineLayout(input, measure, style);
    const { getLineBounds, measureHeight } = createChapterLineBoundsGetter(layout, measure, lineHeight);
 -  const nextHeight = calculateChapterEditorContentHeight({
 -    measureHeight,
@@ -609,6 +624,7 @@ index d781f9c..49b4cc1 100644
 -  }
    const metrics = readChapterEditorScrollMetrics(scroller);
    if (Number.isInteger(targetLineIndex)) {
+     const safeTarget = Math.max(0, Math.min(targetLineIndex, layout.lines.length - 1));
 @@ -2630,5 +2987,7 @@
      number.style.top = `${bounds.top}px`;
      number.style.height = `${bounds.bottom - bounds.top}px`;
@@ -769,6 +785,18 @@ index d781f9c..49b4cc1 100644
  }
  
  async function persistAiRequestInterruption(request, interruption = null) {
+@@ -6425,6 +6802,11 @@ function updateAiMentionMenu() {
+     prompt.setAttribute("aria-expanded", "true");
+     return;
+   }
++  if (state.work && !hasCompleteDirectory() && !completeDirectoryRequest) {
++    void ensureCompleteDirectory().then((loaded) => {
++      if (loaded && aiMentionMatch) updateAiMentionMenu();
++    });
++  }
+   const chapters = state.work?.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({
+     ...chapter,
+     volumeTitle: volume.title
 @@ -6722,8 +7099,6 @@
  function showLineCitationMenu(event, lineIndex) {
 -  event.preventDefault();
@@ -911,7 +939,7 @@ index d781f9c..49b4cc1 100644
    const draft = chapterDraftSnapshot();
    if (!draft?.title) {
      setSaveState("标题不能为空", true);
-@@ -8071,14 +8462,13 @@ async function persistChapter({ automatic = false } = {}) {
+@@ -8071,47 +8503,47 @@ async function persistChapter({ automatic = false } = {}) {
      return null;
    }
    if (sameChapterSnapshot(draft, lastSavedChapterSnapshot)) {
@@ -930,15 +958,44 @@ index d781f9c..49b4cc1 100644
    if (!confirmed) {
      setSaveState("检测到同页协作，未保存", true);
      return null;
-@@ -8100,6 +8490,7 @@ async function persistChapter({ automatic = false } = {}) {
-     state.chapter = saved.chapter;
-     chapterContentReadyId = saved.chapter.id;
-     state.work = saved.work;
-+    $("#work-meta").textContent = `${state.work.title}${state.work.author ? ` · ${state.work.author}` : ""} · ${Number(state.work.wordCount ?? 0).toLocaleString("zh-CN")} 字`;
+   }
+   setSaveState(automatic ? "自动保存中" : "保存中", true);
+   const workId = state.work.id;
+-  const request = (async () => {
+-    const chapter = await api(`/api/chapters/${draft.chapterId}`, {
+-      method: "PATCH",
+-      body: { title: draft.title, content: draft.content, lineIds: draft.lineIds, source: automatic ? "auto" : "manual" }
+-    });
+-    const work = await api(`/api/works/${workId}`);
+-    return { chapter, work };
+-  })();
++  const request = api(`/api/chapters/${draft.chapterId}`, {
++    method: "PATCH",
++    body: { title: draft.title, content: draft.content, lineIds: draft.lineIds, source: automatic ? "auto" : "manual" }
++  });
+   chapterSaveInFlight = request;
+   try {
+     const saved = await request;
+-    if (state.work?.id !== workId || state.chapter?.id !== draft.chapterId) return saved.chapter;
+-    state.chapter = saved.chapter;
+-    chapterContentReadyId = saved.chapter.id;
+-    state.work = saved.work;
++    if (state.work?.id !== workId || state.chapter?.id !== draft.chapterId) return saved;
++    const previousCount = Number(state.chapter.wordCount ?? 0);
++    state.chapter = saved;
++    chapterContentReadyId = saved.id;
++    state.work.wordCount = Number(state.work.wordCount ?? 0) + Number(saved.wordCount ?? 0) - previousCount;
++    mergeChapterDirectoryEntry(saved);
++    $("#work-meta").textContent = `${state.work.title}${state.work.author ? ` · ${state.work.author}` : ""} · ${Number(state.work.wordCount).toLocaleString("zh-CN")} 字`;
      resetChapterDraftLineIds(state.chapter);
      lastSavedChapterSnapshot = draft;
      renderTree();
-@@ -8111,7 +8502,9 @@ async function persistChapter({ automatic = false } = {}) {
+     updateChapterStats();
+     try {
+-      await loadChapterAnnotationCounts(saved.chapter.id);
++      await loadChapterAnnotationCounts(saved.id);
+     } catch (error) {
+       toast("正文评论位置已更新，但评论数量刷新失败，请稍后重试", "error");
      }
      const currentDraft = chapterDraftSnapshot();
      if (sameChapterSnapshot(currentDraft, draft)) {
@@ -1051,6 +1108,14 @@ index d781f9c..49b4cc1 100644
  }
  
  function renderWritingProgress(progress) {
+@@ -9422,6 +9903,7 @@ async function refreshWorkAfterGlobalReplace(route, result) {
+     return {
+       ...volume,
+       chapterCount: resolveGlobalReplaceChapterCount(volume, previousVolume),
++      nextChapterPage: refreshPlan.proseChanged ? null : previousVolume?.nextChapterPage,
+       chapters: refreshPlan.proseChanged
+         ? []
+         : Array.isArray(previousVolume?.chapters)
 @@ -9796,6 +10238,10 @@ async function showPlatformUsage() {
  
  function renderShelf() {
@@ -1094,7 +1159,15 @@ index d781f9c..49b4cc1 100644
    state.characters = [];
    state.settings = [];
    state.races = [];
-@@ -9921,7 +10370,7 @@ async function selectWork(workId, preferredChapterId = null) {
+@@ -9892,6 +10381,7 @@ async function selectWork(workId, preferredChapterId = null) {
+   const discarding = state.work?.id !== workId && state.dirty;
+   if (discarding && !(await confirmDiscardChanges())) return false;
+   const selectionGeneration = ++workSelectionRequestGeneration;
++  workDirectoryRevision += 1;
+   invalidateAiConversationNavigation(state.work?.id === workId ? "已重新载入作品" : "已切换作品");
+   if (state.work?.id === workId) {
+     workScopedUiGeneration += 1;
+@@ -9921,12 +10411,11 @@ async function selectWork(workId, preferredChapterId = null) {
    if (!canReadModule(state.module)) state.module = firstReadableUiModule(state.work) ?? "editor";
    applyWorkAccessMode();
    void refreshChapterTitleFormat();
@@ -1103,6 +1176,114 @@ index d781f9c..49b4cc1 100644
    updateDocumentTitle(state.work);
    $("#work-meta").textContent = `${state.work.title}${state.work.author ? ` · ${state.work.author}` : ""} · ${Number(state.work.wordCount ?? 0).toLocaleString("zh-CN")} 字`;
    $("#top-search-button").disabled = !canReadAggregateContent();
+   renderTree();
+-  void loadAllVolumeChapters(nextWork.id);
+   if (state.module === "editor" && preferredChapterId) await selectChapter(preferredChapterId);
+   else if (state.module === "editor" && canReadModule("editor")) showWelcome(true);
+   else if (!canReadModule(state.module)) showWelcome(true);
+@@ -9934,10 +10423,23 @@ async function selectWork(workId, preferredChapterId = null) {
+   return true;
+ }
+
+-async function loadVolumeChapters(volumeId) {
+-  if (!state.work || loadedVolumeChapterIds.has(volumeId)) return;
++async function loadVolumeChapters(volumeId, { more = false, complete = false } = {}) {
++  const volume = state.work?.volumes.find((item) => item.id === volumeId);
++  if (!volume || loadedVolumeChapterIds.has(volumeId)) return;
++  if (!complete && !more && volume.nextChapterPage) return;
++  if (more && !volume.nextChapterPage) return;
++  if (!volume.nextChapterPage && (volume.chapters.length === volume.chapterCount || volume.chapterCount === undefined)) {
++    loadedVolumeChapterIds.add(volumeId);
++    return;
++  }
+   const existingRequest = volumeChapterRequests.get(volumeId);
+-  if (existingRequest) return existingRequest;
++  if (existingRequest) {
++    await existingRequest;
++    if (complete && volume.nextChapterPage && state.work?.volumes.includes(volume)) {
++      await loadVolumeChapters(volumeId, { complete: true });
++    }
++    return;
++  }
+   const workId = state.work.id;
+   const generation = workScopedUiGeneration;
+   const directoryRevision = workDirectoryRevision;
+@@ -9945,13 +10447,25 @@ async function loadVolumeChapters(volumeId) {
+   renderTree([volumeId]);
+   const request = (async () => {
+     try {
+-      const chapters = await apiAllPages(`/api/volumes/${encodeURIComponent(volumeId)}/chapters`);
++      const path = `/api/volumes/${encodeURIComponent(volumeId)}/chapters`;
++      const page = complete
++        ? { items: await api(path), nextPage: null }
++        : await apiPage(path, volume.nextChapterPage ?? 1, volumeChapterPageSize);
+       if (state.work?.id !== workId || generation !== workScopedUiGeneration || directoryRevision !== workDirectoryRevision) return;
+-      const volume = state.work.volumes.find((item) => item.id === volumeId);
+-      if (!volume) return;
+-      volume.chapters = chapters;
+-      volume.chapterCount = chapters.length;
+-      loadedVolumeChapterIds.add(volumeId);
++      if (!state.work.volumes.includes(volume)) return;
++      const entries = new Map(volume.chapters.map((chapter) => [chapter.id, chapter]));
++      for (const chapter of page.items) {
++        const previous = entries.get(chapter.id);
++        if (!previous || previous.versionNo <= chapter.versionNo) entries.set(chapter.id, chapter);
++      }
++      volume.nextChapterPage = page.nextPage;
++      volume.chapters = page.nextPage || more
++        ? [...entries.values()].sort((a, b) => a.sortOrder - b.sortOrder)
++        : page.items.map((chapter) => entries.get(chapter.id));
++      if (!page.nextPage) {
++        volume.chapterCount = volume.chapters.length;
++        loadedVolumeChapterIds.add(volumeId);
++      }
+     } catch (error) {
+       if (state.work?.id === workId && generation === workScopedUiGeneration && directoryRevision === workDirectoryRevision) {
+         toast(`加载分卷章节失败：${error.message}`, "error");
+@@ -9960,7 +10474,7 @@ async function loadVolumeChapters(volumeId) {
+       if (volumeChapterRequests.get(volumeId) === request) {
+         volumeChapterLoadingIds.delete(volumeId);
+         volumeChapterRequests.delete(volumeId);
+-        if (state.work?.id === workId && generation === workScopedUiGeneration && directoryRevision === workDirectoryRevision) renderTree([volumeId]);
++        if (state.work?.id === workId && generation === workScopedUiGeneration) renderTree([volumeId]);
+       }
+     }
+   })();
+@@ -9968,15 +10482,25 @@ async function loadVolumeChapters(volumeId) {
+   return request;
+ }
+
+-async function loadAllVolumeChapters(workId) {
+-  const generation = workScopedUiGeneration;
+-  const volumeIds = state.work?.id === workId ? state.work.volumes.map((volume) => volume.id) : [];
+-  for (let index = 0; index < volumeIds.length; index += readingVolumeDirectoryConcurrency) {
+-    const batch = volumeIds.slice(index, index + readingVolumeDirectoryConcurrency);
+-    await Promise.all(batch.map(async (volumeId) => {
+-      if (state.work?.id !== workId || generation !== workScopedUiGeneration) return;
+-      await loadVolumeChapters(volumeId);
+-    }));
++function hasCompleteDirectory() {
++  return state.work?.volumes.every((volume) => !volume.nextChapterPage && volume.chapters.length === (volume.chapterCount ?? volume.chapters.length));
++}
++
++let completeDirectoryRequest = null;
++async function ensureCompleteDirectory() {
++  if (!state.work) return false;
++  if (hasCompleteDirectory()) return true;
++  const work = state.work;
++  if (completeDirectoryRequest?.work === work) return completeDirectoryRequest.promise;
++  const promise = reloadWorkDirectory(work.id).then(Boolean).catch((error) => {
++    if (state.work === work) toast(error.message, "error");
++    return false;
++  });
++  completeDirectoryRequest = { work, promise };
++  try {
++    return await promise;
++  } finally {
++    if (completeDirectoryRequest?.promise === promise) completeDirectoryRequest = null;
+   }
+ }
+
 @@ -10043,6 +10492,7 @@ function renderTree(volumeIds = null) {
    if (!state.work) return;
    const count = state.work.volumes.reduce((total, volume) => total + Number(volume.chapterCount ?? volume.chapters?.length ?? 0), 0);
@@ -1111,8 +1292,21 @@ index d781f9c..49b4cc1 100644
    $("#chapter-count").querySelector(".chapter-count-number").textContent = String(count);
    $("#reader-open-button").disabled = !canReadModule("editor") || count === 0;
    $("#novel-tree").classList.remove("empty-copy");
-@@ -10059,17 +10509,17 @@ function renderTree(volumeIds = null) {
-           ? '<p class="entity-history-empty">展开后加载章节。</p>'
+@@ -10051,28 +10576,33 @@ function renderTree(volumeIds = null) {
+   const markup = volumes.map((volume) => {
+     const collapsed = state.collapsedVolumeIds.has(volume.id);
+     const chapters = Array.isArray(volume.chapters) ? volume.chapters : [];
++    const loading = volumeChapterLoadingIds.has(volume.id);
+     const chapterContent = collapsed
+       ? ""
+-      : volumeChapterLoadingIds.has(volume.id)
+-        ? '<p class="entity-history-empty">正在加载章节……</p>'
+-        : !loadedVolumeChapterIds.has(volume.id)
+-          ? '<p class="entity-history-empty">展开后加载章节。</p>'
++      : !chapters.length && !volume.chapterCount
++        ? '<p class="entity-history-empty">本卷还没有章节。</p>'
++        : loading && !chapters.length
++          ? '<p class="entity-history-empty">正在加载章节……</p>'
            : chapters.length
              ? chapters.map((chapter) => `
 -        <button class="chapter-node ${state.chapter?.id === chapter.id ? "active" : ""}" type="button" data-chapter-id="${esc(chapter.id)}" draggable="false" title="点击打开章节${proseEditable ? "；拖动左侧手柄排序；Alt+方向键排序，Alt+Shift+方向键跨卷" : ""}">
@@ -1121,7 +1315,12 @@ index d781f9c..49b4cc1 100644
 -          ${proseEditable ? '<span class="chapter-drag-handle" draggable="true" aria-hidden="true" title="拖动排序"><svg viewBox="0 0 12 18" focusable="false"><path d="M4 4h.01M8 4h.01M4 9h.01M8 9h.01M4 14h.01M8 14h.01"></path></svg></span>' : ""}
 +          ${directoryEditable ? '<span class="chapter-drag-handle" draggable="true" aria-hidden="true" title="拖动排序"><svg viewBox="0 0 12 18" focusable="false"><path d="M4 4h.01M8 4h.01M4 9h.01M8 9h.01M4 14h.01M8 14h.01"></path></svg></span>' : ""}
          </button>`).join("")
-             : '<p class="entity-history-empty">本卷还没有章节。</p>';
+-            : '<p class="entity-history-empty">本卷还没有章节。</p>';
++            : "";
++    const hasMore = volume.nextChapterPage || (volume.chapterCount > chapters.length && !loadedVolumeChapterIds.has(volume.id));
++    const pageButton = !collapsed && (loading ? chapters.length > 0 : hasMore)
++      ? `<button type="button" class="ghost-button" data-volume-more="${esc(volume.id)}" ${loading ? "disabled" : ""}>${loading ? "正在加载章节……" : volume.nextChapterPage ? "加载更多章节" : "加载章节"}</button>`
++      : "";
      return `
      <div class="volume-node ${collapsed ? "is-collapsed" : ""}" data-volume-id="${esc(volume.id)}">
        <div class="volume-title">
@@ -1133,7 +1332,30 @@ index d781f9c..49b4cc1 100644
 +        ${directoryEditable ? `<button class="add-button chapter-add-button" type="button" data-new-chapter-volume="${esc(volume.id)}" aria-label="在“${esc(volume.title)}”中新建章节" title="在“${esc(volume.title)}”中新建章节">+</button>` : ""}
        </div>
        <div class="volume-chapters">
-       ${chapterContent}
+-      ${chapterContent}
++      ${chapterContent}${pageButton}
+       </div>
+     </div>`;
+   });
+@@ -10089,6 +10619,18 @@ function renderTree(volumeIds = null) {
+     roots.push(tree);
+   }
+   const renderedNodes = (selector) => roots.flatMap((root) => Array.from(root.querySelectorAll(selector)));
++  renderedNodes("[data-volume-more]").forEach((button) => {
++    button.addEventListener("click", async () => {
++      const id = button.dataset.volumeMore;
++      const volume = state.work.volumes.find((item) => item.id === id);
++      const previous = new Set(volume.chapters.map((chapter) => chapter.id));
++      await loadVolumeChapters(id, { more: Boolean(volume.nextChapterPage) });
++      if (!state.work?.volumes.includes(volume) || state.collapsedVolumeIds.has(id)) return;
++      const first = volume.chapters.find((chapter) => !previous.has(chapter.id));
++      const selector = first ? `[data-chapter-id="${CSS.escape(first.id)}"]` : `[data-volume-more="${CSS.escape(id)}"]`;
++      tree.querySelector(selector)?.focus();
++    });
++  });
+   renderedNodes("[data-volume-toggle]").forEach((button) => {
+     button.addEventListener("click", () => {
+       const volumeId = button.dataset.volumeToggle;
 @@ -10099,17 +10549,17 @@ function renderTree(volumeIds = null) {
        renderTree([volumeId]);
      });
@@ -1167,12 +1389,23 @@ index d781f9c..49b4cc1 100644
            event.preventDefault();
            return;
          }
-@@ -10242,7 +10692,7 @@ function updateChapterBatchControls() {
+@@ -10185,6 +10727,8 @@ function renderTree(volumeIds = null) {
+         const after = button.classList.contains("drop-after");
+         button.classList.remove("is-drag-over", "drop-after");
+         if (!chapterId || !target || chapterId === button.dataset.chapterId) return;
++        await loadVolumeChapters(target.volume.id, { complete: true });
++        if (!state.work?.volumes.includes(target.volume) || !loadedVolumeChapterIds.has(target.volume.id)) return;
+         const targetChapters = target.volume.chapters.filter((chapter) => chapter.id !== chapterId);
+         const targetIndex = targetChapters.findIndex((chapter) => chapter.id === button.dataset.chapterId);
+         await moveChapterInTree(chapterId, target.volume.id, Math.max(0, targetIndex + (after ? 1 : 0)));
+@@ -10241,8 +10785,8 @@ function updateChapterBatchControls() {
+     : renumbering ? "重排所选章节" : "应用到所选章节";
  }
- 
- function openChapterBatchDialog() {
+
+-function openChapterBatchDialog() {
 -  if (!state.work || !canEditProse()) return;
-+  if (!state.work || !canEditProse() || desktopOfflineMode) return;
++async function openChapterBatchDialog() {
++  if (!state.work || !canEditProse() || desktopOfflineMode || !await ensureCompleteDirectory()) return;
    chapterBatchSelectedIds.clear();
    $("#chapter-batch-search").value = "";
    renderChapterBatchDialog();
@@ -1184,6 +1417,35 @@ index d781f9c..49b4cc1 100644
    const location = findChapterLocation(chapterId);
    if (!location || chapterMovePending || !canEditProse()) return;
    const samePosition = location.volume.id === volumeId && location.chapterIndex === sortOrder;
+@@ -10348,7 +10893,7 @@ async function moveChapterInTree(chapterId, volumeId, sortOrder) {
+   const volumeIds = [...new Set([location.volume.id, volumeId])];
+   chapterMovePending = true;
+   try {
+-    await Promise.all(volumeIds.map((id) => loadVolumeChapters(id)));
++    await Promise.all(volumeIds.map((id) => loadVolumeChapters(id, { complete: true })));
+     if (state.work?.id !== workId || generation !== workScopedUiGeneration) return;
+     if (volumeIds.some((id) => !loadedVolumeChapterIds.has(id))) return;
+     const moved = await api(`/api/chapters/${encodeURIComponent(chapterId)}/move`, {
+@@ -10376,6 +10921,10 @@ async function moveChapterInTree(chapterId, volumeId, sortOrder) {
+ }
+
+ async function moveChapterByKeyboard(chapterId, direction, crossVolume) {
++  const source = findChapterLocation(chapterId)?.volume;
++  if (!source) return;
++  await loadVolumeChapters(source.id, { complete: true });
++  if (!state.work?.volumes.includes(source) || !loadedVolumeChapterIds.has(source.id)) return;
+   const location = findChapterLocation(chapterId);
+   if (!location || !state.work) return;
+   if (crossVolume) {
+@@ -10385,7 +10934,7 @@ async function moveChapterByKeyboard(chapterId, direction, crossVolume) {
+     return;
+   }
+   const targetIndex = location.chapterIndex + direction;
+-  if (targetIndex < 0 || targetIndex >= location.volume.chapters.length) return toast("已经是本卷首章或末章");
++  if (targetIndex < 0 || targetIndex >= (location.volume.chapterCount ?? location.volume.chapters.length)) return toast("已经是本卷首章或末章");
+   await moveChapterInTree(chapterId, location.volume.id, targetIndex);
+ }
+
 @@ -10411,6 +10862,7 @@ function openChapterTypeMenu(chapterId, clientX, clientY) {
      button.classList.toggle("active", button.dataset.chapterType === (chapter.chapterType || "正文"));
      button.setAttribute("aria-checked", String(button.classList.contains("active")));
@@ -1192,14 +1454,48 @@ index d781f9c..49b4cc1 100644
    menu.classList.remove("hidden");
    const rect = menu.getBoundingClientRect();
    menu.style.left = `${Math.max(8, Math.min(clientX, window.innerWidth - rect.width - 8))}px`;
-@@ -10418,6 +10870,7 @@ function openChapterTypeMenu(chapterId, clientX, clientY) {
+@@ -10418,10 +10968,9 @@ function openChapterTypeMenu(chapterId, clientX, clientY) {
  }
- 
+
  async function deleteChapter(chapterId) {
 +  if (desktopOfflineMode) return toast("离线时不能删除章节", "error");
    if (!state.work || !canEditProse()) return toast("当前权限不能删除正文", "error");
-   const chaptersBeforeDelete = state.work.volumes.flatMap((volume) => volume.chapters);
-   const chapterIndex = chaptersBeforeDelete.findIndex((chapter) => chapter.id === chapterId);
+-  const chaptersBeforeDelete = state.work.volumes.flatMap((volume) => volume.chapters);
+-  const chapterIndex = chaptersBeforeDelete.findIndex((chapter) => chapter.id === chapterId);
+-  const chapter = chaptersBeforeDelete[chapterIndex];
++  const chapter = directoryChapterEntry(chapterId);
+   if (!chapter) return toast("章节不存在或已被删除", "error");
+   const deletingCurrentChapter = state.chapter?.id === chapterId;
+   if (deletingCurrentChapter) cancelChapterAutoSave();
+@@ -10456,7 +11005,10 @@ async function deleteChapter(chapterId) {
+       lastSavedChapterSnapshot = null;
+       setSaveState("已删除");
+       const remainingChapters = state.work.volumes.flatMap((volume) => volume.chapters);
+-      const nextChapter = remainingChapters[Math.min(Math.max(chapterIndex, 0), remainingChapters.length - 1)];
++      const volumeIndex = state.work.volumes.findIndex((volume) => volume.id === chapter.volumeId);
++      const chapterIndex = state.work.volumes.slice(0, volumeIndex).reduce((total, volume) => total + volume.chapters.length, 0)
++        + (state.work.volumes[volumeIndex]?.chapters.filter((entry) => entry.sortOrder < chapter.sortOrder).length ?? 0);
++      const nextChapter = remainingChapters[Math.min(chapterIndex, remainingChapters.length - 1)];
+       if (nextChapter) await selectChapter(nextChapter.id);
+       else showWelcome(true);
+     } else {
+@@ -10784,6 +11336,7 @@ async function selectChapter(chapterId, { editMode = false } = {}) {
+   if (!chapterRequestStillCurrent(workId, selectionGeneration, selectionRequestId)) return false;
+   if (String(selectedChapter?.id ?? "") !== String(chapterId) || String(selectedChapter?.workId ?? "") !== String(workId)) return false;
+   presentChapter(selectedChapter, { editMode, contentReady: true, syncRoute: false });
++  void loadVolumeChapters(selectedChapter.volumeId);
+   syncChapterTreeSelection();
+   void loadChapterAnnotationCounts(state.chapter.id).catch(() => {
+     if (String(state.chapter?.id ?? "") === String(chapterId)) toast("正文评论数量读取失败，请稍后重试", "error");
+@@ -11191,7 +11744,7 @@ async function openReadingPreview({ chapterId = null, volumeId = null, restorePo
+   if (!state.work) return toast("请先打开一部作品", "error");
+   if (!canReadModule("editor")) return toast("当前账户没有正文读取权限", "error");
+   const workId = state.work.id;
+-  await loadAllVolumeChapters(workId);
++  if (!await ensureCompleteDirectory()) return false;
+   if (state.work?.id !== workId) return false;
+   readingSequence = buildReadingChapterSequence(state.work);
+   if (!readingSequence.length) {
 @@ -11284,7 +11737,7 @@ async function saveChapter() {
    const dismissSavingToast = persistentToast("正在保存中");
    try {
@@ -1209,8 +1505,8 @@ index d781f9c..49b4cc1 100644
      return saved;
    } finally {
      dismissSavingToast();
-@@ -11307,6 +11760,7 @@ function tidyChapterBlankLines() {
- 
+@@ -11307,6 +11860,7 @@ function tidyChapterBlankLines() {
+
  function showWelcome(hasWork = false) {
    beginPageNavigation();
 +  disposeRelationshipRenderers();
@@ -1244,6 +1540,18 @@ index d781f9c..49b4cc1 100644
    dismissDeleteToasts();
    state.module = module;
    if (module !== "editor") {
+@@ -11372,7 +11939,10 @@ async function showModule(module) {
+   if (module === "editor") {
+     if (state.chapter) await selectChapter(state.chapter.id);
+     else {
+-      const first = state.work.volumes.flatMap((volume) => volume.chapters)[0];
++      const volume = state.work.volumes.find((item) => (item.chapterCount ?? item.chapters.length) > 0);
++      if (volume) await loadVolumeChapters(volume.id);
++      if (navigationToken !== pageNavigationToken || !state.work) return;
++      const first = volume?.chapters[0];
+       if (first) await selectChapter(first.id);
+       else showWelcome(true);
+     }
 @@ -11390,6 +11857,8 @@ async function showModule(module) {
    $("#module-header-actions").querySelectorAll("[data-module-header-action]").forEach((action) => action.remove());
    $("#module-create-button").textContent = meta[3];
@@ -1555,6 +1863,14 @@ index d781f9c..49b4cc1 100644
      input: (markdown) => {
        normalizeVditorAttachmentImages(editor);
        updateVditorWordCount(editor, markdown);
+@@ -18519,6 +19152,7 @@ async function showCharacterHistory() {
+ }
+
+ async function openCharacterEditor(item = null, { readOnly = false } = {}) {
++  if (!await ensureCompleteDirectory()) return;
+   entityEditorReadOnly = readOnly;
+   [state.races, state.organizations] = await Promise.all([
+     canReadModule("races") ? api(`/api/works/${state.work.id}/races`) : Promise.resolve([]),
 @@ -18660,7 +19182,7 @@ async function openCharacterEditor(item = null, { readOnly = false } = {}) {
          renderCharacterMarkdownSections();
          renderAiRoleplayCharacterSelect();
@@ -1564,6 +1880,24 @@ index d781f9c..49b4cc1 100644
            ? `人物档案已创建为 v${saved.versionNo}`
            : saved.versionNo === previousVersion
              ? `人物档案没有变更，当前为 v${saved.versionNo}`
+@@ -19028,7 +19662,8 @@ function readForeshadowOccurrences(item) {
+   });
+ }
+
+-function openForeshadowDialog(item) {
++async function openForeshadowDialog(item) {
++  if (!await ensureCompleteDirectory()) return;
+   const chapters = state.work.volumes.flatMap((volume) => volume.chapters.map((chapter) => [chapter.id, `${volume.title} / ${chapter.title}`]));
+   if (!chapters.length) return toast("请先创建章节", "error");
+   const options = [["", "暂不关联"], ...chapters];
+@@ -19097,6 +19732,7 @@ function openReviewDialog() {
+ }
+
+ async function openTaskDialog() {
++  if (!await ensureCompleteDirectory()) return;
+   const chapterOptions = state.work.volumes.flatMap((volume) => volume.chapters.map((chapter) => ({
+     id: String(chapter.id),
+     title: String(chapter.title),
 @@ -19107,13 +19629,15 @@ async function openTaskDialog() {
    let relationshipCharacters = [];
    let taskModels = [];
