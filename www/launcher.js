@@ -12,6 +12,9 @@
       const serverName = document.querySelector("#server-name");
       const serverOrigin = document.querySelector("#server-origin");
       const appVersionLabel = document.querySelector("#app-version");
+      const redownload = document.querySelector("#server-redownload");
+      const downloadHint = document.querySelector("#server-download-hint");
+      const defaultHint = downloadHint.textContent;
       let editingId = null;
 
       async function renderAppVersion() {
@@ -206,10 +209,35 @@
         serverFormTitle.textContent = profile ? "编辑工作区" : "添加工作区";
         serverName.value = profile?.name ?? "";
         serverOrigin.value = profile?.origin ?? "";
+        document.querySelector("#server-offline").hidden = !profile;
+        updateDownloadAction();
         serverFormError.hidden = true;
         if (!serverEditor.open) serverEditor.showModal();
         serverName.focus();
       }
+
+      function updateDownloadAction() {
+        const profile = loadProfiles().find((candidate) => candidate.id === editingId);
+        const changed = !profile || profile.origin !== serverOrigin.value.trim() || profile.name !== serverName.value.trim();
+        redownload.disabled = changed || !navigator.onLine;
+        downloadHint.textContent = changed ? "连接信息已修改，请先保存并连接。" : !navigator.onLine ? "请联网后重新下载。" : defaultHint;
+      }
+
+      serverForm.addEventListener("input", updateDownloadAction);
+      window.addEventListener("online", updateDownloadAction);
+      window.addEventListener("offline", updateDownloadAction);
+      redownload.addEventListener("click", () => {
+        updateDownloadAction();
+        if (redownload.disabled) return;
+        const profile = loadProfiles().find((candidate) => candidate.id === editingId);
+        try {
+          sessionStorage.setItem("scriverse.mobile.redownload", JSON.stringify({ profileId: profile.id, origin: profile.origin }));
+          connect(profile);
+        } catch (error) {
+          serverFormError.textContent = error.message;
+          serverFormError.hidden = false;
+        }
+      });
 
       function closeForm() {
         editingId = null;

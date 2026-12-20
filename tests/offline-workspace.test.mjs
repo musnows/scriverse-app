@@ -215,6 +215,13 @@ test("automatic refresh follows the initial choice and never changes Server perm
   assert.deepEqual(calls, ["work-1", "work-1", "new"]);
   assert.equal(result.downloaded, 1);
   assert.equal(result.failed.length, 0);
+  await store.setInitialOfflineDownloadState({ decision: "declined", completed: true });
+  const manual = await client.syncAll({ redownload: true });
+  assert.equal(manual.updated, 1);
+  assert.equal(manual.downloaded, 1);
+  assert.equal(manual.failed.length, 0);
+  assert.equal((await store.getInitialOfflineDownloadState()).decision, "declined");
+  assert.deepEqual(calls.slice(3).sort(), ["new", "work-1"]);
   client.request = async () => ({ authenticated: true, user: { userId: crypto.randomUUID() } });
   await assert.rejects(client.syncAll(), { code: "REMOTE_LOGIN_REQUIRED" });
   client.dispose();

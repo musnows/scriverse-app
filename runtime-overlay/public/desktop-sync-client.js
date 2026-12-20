@@ -168,7 +168,7 @@ export class DesktopSyncClient {
   async downloadWork(work, { scheduleRequest = null, auditId = null } = {}) {
     if (!work?.id) throw new DesktopSyncClientError("SYNC_WORK_INVALID", "请先选择要下载的作品");
     if (work.offlineAccessEnabled !== true) {
-      throw new DesktopSyncClientError("OFFLINE_ACCESS_DISABLED", "作品所有者尚未允许 Desktop 离线访问");
+      throw new DesktopSyncClientError("OFFLINE_ACCESS_DISABLED", "作品所有者尚未允许离线访问");
     }
     const request = (path, options = {}) => typeof scheduleRequest === "function"
       ? scheduleRequest(() => this.request(path, options))
@@ -221,9 +221,21 @@ export class DesktopSyncClient {
     }
   }
 
+  async downloadCopy(work, scheduleRequest = null) {
+    const lease = await this.store.acquireSyncLease(work.id);
+    if (!lease) throw new DesktopSyncClientError("SYNC_BUSY", "作品正在同步，请稍后重试");
+    try {
+      return await this.downloadWork(work, { scheduleRequest });
+    } finally {
+      await this.store.releaseSyncLease(work.id, lease.leaseId);
+    }
+  }
+
   async syncAll(options = {}) {
     if (this.disposed || !this.online()) return [];
-    if (this.running) return this.running;
+    if (options.redownload) {
+      while (this.running) await this.running.catch(() => undefined);
+    } else if (this.running) return this.running;
     this.running = this.refreshWorkspace(options).finally(() => {
       this.running = null;
       if (this.checkAgain) {
@@ -245,14 +257,15 @@ export class DesktopSyncClient {
     }
   }
 
-  async refreshWorkspace({ onProgress = () => undefined } = {}) {
+  async refreshWorkspace({ onProgress = () => undefined, redownload = false } = {}) {
     const preference = await this.store.getInitialOfflineDownloadState();
     const cached = new Map((await this.store.listWorks()).map((work) => [work.workId, work]));
-    const includeNew = preference?.decision === "accepted";
+    const includeNew = redownload || preference?.decision === "accepted";
     const result = { total: 0, downloaded: 0, updated: 0, failed: [] };
     if (!includeNew && !cached.size) return result;
     await this.checkSession();
     const works = await this.request("/api/works");
+    if (redownload) result.works = works;
     const queue = [];
     for (const work of works) {
       if (!includeNew && !cached.has(work.id)) continue;
@@ -272,13 +285,14 @@ export class DesktopSyncClient {
       while (cursor < queue.length) {
         const work = queue[cursor++];
         try {
-          if (cached.has(work.id)) {
+          if (cached.has(work.id) && !redownload) {
             const synced = await this.syncWork(work.id, { work, scheduleRequest });
             if (!synced.summary) throw new DesktopSyncClientError("SYNC_BUSY", "作品正在同步，请稍后重试");
             result.updated += 1;
           } else {
-            await this.downloadWork(work, { scheduleRequest });
-            result.downloaded += 1;
+            await this.downloadCopy(work, scheduleRequest);
+            if (cached.has(work.id)) result.updated += 1;
+            else result.downloaded += 1;
           }
         } catch (error) {
           result.failed.push({ workId: work.id, error });

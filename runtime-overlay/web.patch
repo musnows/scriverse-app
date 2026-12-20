@@ -327,6 +327,16 @@ index d781f9cc..fc45bb92 100644
 +  desktopInitialOfflineDownloadTask = (async () => {
 +    const controller = await ensureDesktopWorkspace();
 +    if (!controller) return null;
++    const downloadRequest = sessionStorage.getItem("scriverse.mobile.redownload");
++    if (downloadRequest) {
++      sessionStorage.removeItem("scriverse.mobile.redownload");
++      const target = JSON.parse(downloadRequest);
++      if (target.profileId === controller.profile.profileId && target.origin === controller.profile.origin) {
++        await controller.openSyncCenter({ toast });
++        await controller.redownload(toast);
++        return null;
++      }
++    }
 +    let bootstrap = await controller.store.getInitialOfflineDownloadState();
 +    if (!bootstrap) {
 +      const accepted = await confirmToast(
@@ -869,6 +879,10 @@ index d781f9cc..fc45bb92 100644
 +async function enterDesktopOfflineMode() {
 +  const controller = await ensureDesktopWorkspace(null);
 +  desktopOfflineMode = true;
++  if (sessionStorage.getItem("scriverse.mobile.redownload")) {
++    sessionStorage.removeItem("scriverse.mobile.redownload");
++    toast("工作区当前离线，请联网后重新下载", "error");
++  }
 +  controller.client.online = () => false;
 +  desktopOfflineApi = createDesktopOfflineApi(controller, { estimateTokens: estimateAiMessageTokens, titleSource: aiConversationTitleSource });
 +  document.body.classList.add("desktop-offline-active");
@@ -2932,11 +2946,15 @@ index d781f9cc..fc45bb92 100644
 +$("#desktop-switch-button").addEventListener("click", () => { void switchDesktopWorkspace(); });
 +$("#desktop-sync-menu-button").addEventListener("click", () => { void openDesktopSyncCenter(); });
 +$("#desktop-sync-dialog-close").addEventListener("click", () => $("#desktop-sync-dialog").close());
++$("#desktop-sync-redownload").addEventListener("click", () => { void desktopWorkspaceController?.redownload(toast); });
 +$("#desktop-sync-refresh").addEventListener("click", async (event) => {
 +  const button = event.currentTarget;
 +  button.disabled = true;
 +  try {
++    if (!desktopOfflineMode) desktopWorkspaceController.serverWorks = await apiAllPages("/api/works", 100);
 +    await desktopWorkspaceController?.renderSyncCenter(toast);
++  } catch (error) {
++    toast(error.message, "error");
 +  } finally {
 +    button.disabled = false;
 +  }
@@ -3089,18 +3107,21 @@ index d781f9cc..fc45bb92 100644
    }
  });
  window.addEventListener("online", () => {
-+  if (desktopOfflineMode) {
-+    return;
-+  }
++  if (desktopOfflineMode) return;
++  if ($("#desktop-sync-dialog").open) void desktopWorkspaceController?.renderSyncCenter(toast);
    updateSystemHealth({ status: "checking" });
    void refreshSystemHealth();
  });
 -window.addEventListener("offline", () => updateSystemHealth({ status: "offline" }));
 +window.addEventListener("offline", () => {
++  if ($("#desktop-sync-dialog").open) void desktopWorkspaceController?.renderSyncCenter(toast);
 +  updateSystemHealth({ status: "offline" });
 +  void renderDesktopShelfBadges();
 +});
 +window.addEventListener("scriverse-desktop-sync-state", (event) => {
++  if ($("#desktop-sync-dialog").open && !$("#desktop-sync-redownload").disabled && event.detail?.status !== "syncing") {
++    void desktopWorkspaceController?.renderSyncCenter(toast);
++  }
 +  const pending = Number(event.detail?.pendingMutations ?? 0);
 +  const conflicts = Number(event.detail?.conflicts ?? 0);
 +  if (conflicts > 0) setSaveState(`Desktop 同步冲突 ${conflicts} 项`, true);
@@ -3161,7 +3182,7 @@ index 5686088..5fd78d3 100644
              <button id="admin-ai-conversations-button" class="settings-hub-card hidden" type="button"><span class="settings-card-mark">话</span><strong>Chat 对话</strong><small>查看所有作品、所有用户的对话记录</small></button>
              <button id="platform-ui-settings-button" class="settings-hub-card hidden" type="button"><span class="settings-card-mark">界</span><strong>界面与分页</strong><small>设置通知位置、银河图性能及各模块的单页数量</small></button>
              <button id="s3-backup-button" class="settings-hub-card hidden" type="button"><span class="settings-card-mark">S3</span><strong>S3 备份</strong><small>将整个系统的数据库和图片同步到多个目标</small></button>
-+            <button id="desktop-sync-button" class="settings-hub-card hidden" type="button"><span class="settings-card-mark">D</span><strong>离线与同步</strong><small>下载本机副本、查看待同步项目并处理冲突</small></button>
++            <button id="desktop-sync-button" class="settings-hub-card hidden" type="button"><span class="settings-card-mark">D</span><strong>离线与同步</strong><small>补齐离线作品、更新本机副本并处理冲突</small></button>
              <button id="collaboration-button" class="settings-hub-card" type="button"><span class="settings-card-mark">协</span><strong>作品协作</strong><small>邀请注册用户共同编辑当前作品</small></button>
              <button id="work-audit-button" class="settings-hub-card" type="button"><span class="settings-card-mark">录</span><strong>操作记录</strong><small>查看作品修改、操作者、对象与时间</small></button>
              <button id="global-replace-button" class="settings-hub-card" type="button"><span class="settings-card-mark">替</span><strong>全局替换</strong><small>替换已保存正文、设定库或两者内容</small></button>
@@ -3183,9 +3204,14 @@ index 5686088..5fd78d3 100644
  
 +    <dialog id="desktop-sync-dialog" class="dialog wide-dialog desktop-sync-dialog" aria-labelledby="desktop-sync-dialog-title">
 +      <div class="dialog-header"><div><span class="eyebrow">Desktop 安全副本</span><h2 id="desktop-sync-dialog-title">离线同步中心</h2><p id="desktop-sync-summary" class="dialog-header-meta">正在读取同步状态</p></div><button id="desktop-sync-dialog-close" class="dialog-close" type="button" aria-label="关闭离线同步中心">×</button></div>
++      <div class="desktop-sync-download">
++        <div><strong>工作区离线副本</strong><p id="desktop-download-hint">下载全部获准作品，补齐缺失内容并更新已有副本。保留本机未同步的修改。</p></div>
++        <button id="desktop-sync-redownload" class="primary-button" type="button" aria-describedby="desktop-download-hint">重新下载</button>
++        <p id="desktop-download-result" role="status"></p>
++      </div>
 +      <div id="desktop-sync-list" class="desktop-sync-list" aria-live="polite"></div>
-+      <div class="desktop-sync-warning"><strong>远端关闭不会删除本机副本</strong><p>关闭离线访问只会停止后续同步。为防止远程擦除，本机已下载的内容和未同步修改会继续保留；救援包会导出作品明文，请妥善保管。</p></div>
-+      <div class="dialog-actions"><button id="desktop-sync-switch" class="ghost-button" type="button">切换工作区</button><button id="desktop-sync-refresh" class="primary-button" type="button">刷新状态</button></div>
++      <div class="desktop-sync-warning"><strong>离线访问与同步</strong><p id="desktop-auto-sync-hint"></p><p>关闭离线访问后停止同步，本机副本和未同步修改会保留。救援包包含作品明文，请妥善保管。</p></div>
++      <div class="dialog-actions"><button id="desktop-sync-switch" class="ghost-button" type="button">切换工作区</button><button id="desktop-sync-refresh" class="ghost-button" type="button">刷新状态</button></div>
 +    </dialog>
 +    <dialog id="desktop-conflict-dialog" class="dialog wide-dialog desktop-conflict-dialog" aria-labelledby="desktop-conflict-title">
 +      <div class="dialog-header"><div><span class="eyebrow">三方合并</span><h2 id="desktop-conflict-title">处理离线同步冲突</h2><p id="desktop-conflict-summary" class="dialog-header-meta">比较基础、本机和线上版本，再编辑最终内容。</p></div><button id="desktop-conflict-close" class="dialog-close" type="button" aria-label="关闭冲突处理">×</button></div>
