@@ -151,6 +151,26 @@ public class MobileWorkflowTest {
         clickText("切换工作区");
         assertTrue("Offline entry is not enabled", find(By.text("离线进入")).isEnabled());
     }
+    @Test public void openOfflineSyncFromSettings() throws Exception {
+        configureProfile();
+        clickText("进入工作区");
+        find(By.res("mobile-bottom-nav"));
+        clickText("更多");
+        scrollTo(By.textStartsWith("设置")).click();
+        UiObject2 sync = scrollTo(By.res("desktop-sync-button"));
+        long started = android.os.SystemClock.elapsedRealtime();
+        sync.click();
+        assertTrue("The sync center must open on the first tap without waiting for the network",
+                device.wait(Until.hasObject(By.res("desktop-sync-dialog-close").pkg(packageName)), 1000));
+        android.util.Log.i("MobileWorkflowTest", "Sync dialog visible after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
+        screenshot("android-sync-opening");
+        find(By.textContains("1 部离线作品"));
+        find(By.text("关闭离线访问"));
+        screenshot("android-sync-loaded");
+        clickId("desktop-sync-dialog-close");
+        find(By.res("desktop-sync-button"));
+    }
+
     @Test public void prepareOfflineEdit() throws Exception {
         configureProfile();
         clickText("离线进入");

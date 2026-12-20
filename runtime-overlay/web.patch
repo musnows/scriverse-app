@@ -250,14 +250,20 @@ index d781f9cc..fc45bb92 100644
 +  return desktopWorkspacePromise;
 +}
 +
++function loadDesktopServerWorks() {
++  return apiAllPages("/api/works", 100);
++}
++
 +async function openDesktopSyncCenter() {
 +  $("#account-menu").classList.add("hidden");
 +  $("#account-button").setAttribute("aria-expanded", "false");
 +  try {
 +    const controller = await ensureDesktopWorkspace();
 +    if (!controller) return;
-+    const serverWorks = desktopOfflineMode ? [] : await apiAllPages("/api/works", 100);
-+    await controller.openSyncCenter({ serverWorks, toast });
++    await controller.openSyncCenter({
++      loadServerWorks: desktopOfflineMode ? null : loadDesktopServerWorks,
++      toast
++    });
 +  } catch (error) {
 +    toast(error?.message ?? desktopWorkspaceError?.message ?? "离线同步不可用", "error");
 +  }
@@ -2947,17 +2953,8 @@ index d781f9cc..fc45bb92 100644
 +$("#desktop-sync-menu-button").addEventListener("click", () => { void openDesktopSyncCenter(); });
 +$("#desktop-sync-dialog-close").addEventListener("click", () => $("#desktop-sync-dialog").close());
 +$("#desktop-sync-redownload").addEventListener("click", () => { void desktopWorkspaceController?.redownload(toast); });
-+$("#desktop-sync-refresh").addEventListener("click", async (event) => {
-+  const button = event.currentTarget;
-+  button.disabled = true;
-+  try {
-+    if (!desktopOfflineMode) desktopWorkspaceController.serverWorks = await apiAllPages("/api/works", 100);
-+    await desktopWorkspaceController?.renderSyncCenter(toast);
-+  } catch (error) {
-+    toast(error.message, "error");
-+  } finally {
-+    button.disabled = false;
-+  }
++$("#desktop-sync-refresh").addEventListener("click", () => {
++  void desktopWorkspaceController?.refreshSyncCenter(toast, loadDesktopServerWorks).catch((error) => toast(error.message, "error"));
 +});
 +$("#desktop-sync-switch").addEventListener("click", () => { void switchDesktopWorkspace(); });
 +$("#desktop-conflict-close").addEventListener("click", () => $("#desktop-conflict-dialog").close());

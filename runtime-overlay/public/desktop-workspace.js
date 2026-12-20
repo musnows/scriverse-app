@@ -29,7 +29,7 @@ function formatTime(value) {
 
 function workStatusLabel(work, summary, online, enabled) {
   if (summary.conflicts > 0) return `${summary.conflicts} 项冲突`;
-  if (online && !enabled) return "已保留副本，暂停同步";
+  if (online && enabled === false) return "已保留副本，暂停同步";
   if (summary.rejected > 0 || work.status === "read-only") return "只读，等待处理";
   if (summary.pending + summary.syncing > 0) return `${summary.pending + summary.syncing} 项待同步`;
   if (!online) return "离线可用";
@@ -148,15 +148,35 @@ export class DesktopWorkspaceController {
     }).catch(() => undefined);
   }
 
-  async openSyncCenter({ serverWorks = this.serverWorks, toast = () => undefined } = {}) {
-    this.serverWorks = Array.isArray(serverWorks) ? serverWorks : [];
+  async openSyncCenter({ loadServerWorks = null, toast = () => undefined } = {}) {
     const dialog = document.querySelector("#desktop-sync-dialog");
-    if (!(dialog instanceof HTMLDialogElement)) return;
+    if (!(dialog instanceof HTMLDialogElement) || dialog.open) return;
     if (!document.querySelector("#desktop-sync-redownload").hasAttribute("aria-busy")) {
       document.querySelector("#desktop-download-result").textContent = "";
     }
     dialog.showModal();
-    await this.renderSyncCenter(toast);
+    await this.refreshSyncCenter(toast, loadServerWorks);
+  }
+
+  async refreshSyncCenter(toast, loadServerWorks) {
+    if (!loadServerWorks || !this.client.online()) return this.renderSyncCenter(toast);
+    if (this.loadingWorks) return this.loadingWorks;
+    const refresh = document.querySelector("#desktop-sync-refresh");
+    refresh.disabled = true;
+    refresh.textContent = "正在刷新…";
+    // 先展示本机副本，在线请求完成后只更新列表，避免关闭后再次弹窗。
+    const previous = this.serverWorks;
+    this.loadingWorks = loadServerWorks().then((works) => {
+      if (this.serverWorks === previous) this.serverWorks = works;
+    }).catch((error) => {
+      if (document.querySelector("#desktop-sync-dialog").open) toast(error.message, "error");
+    }).finally(() => {
+      this.loadingWorks = null;
+      refresh.disabled = false;
+      refresh.textContent = "刷新状态";
+    });
+    await Promise.all([this.renderSyncCenter(toast), this.loadingWorks]);
+    if (document.querySelector("#desktop-sync-dialog").open) await this.renderSyncCenter(toast);
   }
 
   async redownload(toast) {
@@ -219,7 +239,9 @@ export class DesktopWorkspaceController {
     summaryOutput.textContent = `${aggregate.works} 部离线作品 · ${aggregate.pendingMutations} 项待同步 · ${aggregate.conflicts} 项冲突`;
     content.replaceChildren();
     if (workIds.length === 0) {
-      content.append(element("p", "entity-history-empty", "尚未下载离线作品。请先由作品所有者开启离线访问，再下载副本。"));
+      content.append(element("p", "entity-history-empty", this.loadingWorks
+        ? "正在读取在线作品…"
+        : "尚未下载离线作品。请先由作品所有者开启离线访问，再下载副本。"));
       return;
     }
     for (const workId of workIds) {

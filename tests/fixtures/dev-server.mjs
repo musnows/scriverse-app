@@ -77,6 +77,12 @@ app.get("/api/__e2e/stream", (_request, response) => {
   response.write('event: native-message\ndata: 中文流式内容\n\n');
   setTimeout(() => response.end('data: [DONE]\n\n'), 50);
 });
+if (process.env.MOBILE_E2E_SLOW_SYNC === "true") {
+  app.get("/api/works", (request, response, next) => {
+    if (request.query.limit !== "100") return next();
+    setTimeout(next, 4000);
+  });
+}
 app.use(runtime.app);
 let llmPort = Math.max(10001, Number(process.env.LLM_PORT) || 24401);
 let llmServer;

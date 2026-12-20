@@ -48,6 +48,7 @@ try {
   console.log(adb("install", "-r", "android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk").trim());
   for (const port of ports) adb("reverse", `tcp:${port}`, `tcp:${port}`);
   instrument("top.scriverse.app.NativeWorkspaceTest,top.scriverse.app.GraphPresentationTest,com.getcapacitor.myapp.ExampleInstrumentedTest", "nativeSecurityAndAuthentication");
+  workflow("openOfflineSyncFromSettings");
   workflow("prepareOfflineEdit");
   adb("shell", "am", "force-stop", packageName);
   adb("reverse", "--remove", `tcp:${fixture.port}`);
