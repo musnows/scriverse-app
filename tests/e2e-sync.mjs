@@ -17,7 +17,18 @@ const pathFor = (type, resource, id) => `/api/${resource}/${encodeURIComponent(i
 const marker = `phone-e2e-${Date.now()}`;
 const verified = [];
 try {
-  await client.downloadWork(await client.request(`/api/works/${fixture.workId}`));
+  await store.setInitialOfflineDownloadState({ decision: "accepted", completed: true });
+  const first = await client.syncAll();
+  assert.equal(first.failed.length, 0);
+  assert.ok(first.downloaded > 0);
+  assert.ok(await store.getWork(fixture.workId));
+  const remoteCharacter = await client.request(`/api/characters/${fixture.entities.character}`);
+  await client.request(`/api/characters/${fixture.entities.character}`, {
+    method: "PATCH", body: { code: "remote-" + marker, expectedVersionNo: remoteCharacter.versionNo }
+  });
+  const refreshed = await client.syncAll();
+  assert.equal(refreshed.failed.length, 0);
+  assert.equal((await store.getEntity(fixture.workId, "character", remoteCharacter.id)).snapshot.code, "remote-" + marker);
   const records = [];
   for (const [type, resource, field] of cases) {
     const entity = (await store.listEntities(fixture.workId, type)).find((item) => item.serverVersionNo > 0);
@@ -26,6 +37,12 @@ try {
     await store.saveLocalEntity(fixture.workId, type, entity.entityId, { ...entity.snapshot, [field]: value });
     records.push({ type, resource, field, id: entity.entityId, version: entity.serverVersionNo, value });
   }
+  const redownloaded = await client.syncAll({ redownload: true });
+  assert.equal(redownloaded.failed.length, 0);
+  assert.equal(redownloaded.updated, first.downloaded);
+  assert.equal(redownloaded.downloaded, 0);
+  assert.equal((await store.statusSummary(fixture.workId)).pending, records.length);
+  assert.notEqual((await client.request(`/api/chapters/${fixture.entities.chapter}`)).content, records[0].value);
   const uploaded = await client.syncWork(fixture.workId);
   assert.equal(uploaded.summary.pending + uploaded.summary.syncing + uploaded.summary.conflicts + uploaded.summary.rejected, 0);
   for (const record of records) {

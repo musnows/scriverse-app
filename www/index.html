@@ -8,7 +8,7 @@
     <link rel="manifest" href="/site.webmanifest">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     <script src="/app-appearance.js?v=20261213-edge-to-edge-v1"></script>
-    <link rel="stylesheet" href="/launcher.css?v=20261213-edge-to-edge-v1">
+    <link rel="stylesheet" href="/launcher.css?v=20261220-redownload-v1">
     <link rel="stylesheet" href="/app-appearance.css?v=20261213-edge-to-edge-v1">
     <title>叙界 · 工作区</title>
   </head>
@@ -30,10 +30,14 @@
         <label>显示名称<input id="server-name" name="name" maxlength="80" autocomplete="organization" required placeholder="例如：我的创作工作区"></label>
         <label>Server 地址<input id="server-origin" name="origin" type="url" maxlength="2048" inputmode="url" autocomplete="url" spellcheck="false" required placeholder="https://example.com"></label>
         <small>填写完整的 HTTP 或 HTTPS origin，不附加路径。账户和作品由你选择的 Server 管理。</small>
+        <div id="server-offline" hidden>
+          <button id="server-redownload" type="button" class="text-button" aria-describedby="server-download-hint">重新下载</button>
+          <small id="server-download-hint">在线进入此工作区，补齐允许离线的作品并更新已有副本。保留本机未同步的修改。</small>
+        </div>
         <p id="server-form-error" class="error" role="alert" hidden></p>
         <div class="form-actions"><button type="submit" class="primary-button">保存并连接</button></div>
       </form>
     </dialog>
-    <script type="module" src="/launcher.js?v=20261212-offline-snapshots-v2"></script>
+    <script type="module" src="/launcher.js?v=20261220-redownload-v1"></script>
   </body>
 </html>

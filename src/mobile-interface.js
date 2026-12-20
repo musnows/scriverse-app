@@ -117,7 +117,7 @@ export function installMobileInterface({ profile, offline, requestSwitch, onAiWo
       const copy = element("div", "mobile-more-identity-copy"); copy.append(element("strong", "", "叙界"), element("small", "", profile.name));
       identity.append(logo, copy, chip); commands.append(identity);
       command("显示与字号", () => globalThis.scriverseAppAppearance?.open(), { detail: "调整本机字号和行号显示", kind: "more" });
-      sourceCommand("#desktop-sync-status-button", "离线与同步", "下载作品、上传修改与处理版本冲突", "prose");
+      sourceCommand("#desktop-sync-status-button", "离线与同步", "补齐离线作品、更新副本与处理冲突", "prose");
       sourceCommand("#mobile-local-ai-button", "本机 AI", "配置手机或局域网中的模型 endpoint", "ai");
       if (hasWork) sourceCommand("#top-search-button", "全局搜索");
       if (hasWork) sourceCommand("#reader-open-button", "沉浸阅读");
@@ -169,9 +169,6 @@ export function installMobileInterface({ profile, offline, requestSwitch, onAiWo
   updateConnection();
   window.addEventListener("scriverse-desktop-sync-state", (event) => {
     updateConnection(event.detail);
-    const dialog = document.querySelector("#desktop-sync-dialog");
-    const refresh = document.querySelector("#desktop-sync-refresh");
-    if (dialog?.open && refresh && !refresh.disabled && ["downloaded", "ready", "conflict", "read-only", "failed"].includes(event.detail?.status)) refresh.click();
   });
 
   let aiWorkspaceVisible = false;

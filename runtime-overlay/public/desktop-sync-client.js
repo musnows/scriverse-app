@@ -1,3 +1,4 @@
+import { DESKTOP_BULK_DOWNLOAD_CONCURRENCY, createDesktopBulkDownloadRateLimiter } from "./desktop-request-rate-limiter.js?v=20260823-desktop-bulk-download-v1";
 import { DesktopSyncStore } from "./desktop-sync-store.js?v=20260823-desktop-sync-store-v2";
 import { collectDesktopOfflineCorpus } from "./desktop-local-ai-offline.js?v=20261009-desktop-offline-modules-v1";
 
@@ -128,11 +129,21 @@ export class DesktopSyncClient {
     this.online = online;
     this.syncing = new Set();
     this.disposed = false;
-    this.handleOnline = () => { void this.syncAll(); };
+    this.handleOnline = () => this.scheduleSync();
+    globalThis.document?.addEventListener("visibilitychange", this.handleOnline);
     globalThis.addEventListener?.("online", this.handleOnline);
     this.pollTimer = Number(pollIntervalMs) > 0
-      ? globalThis.setInterval?.(() => { void this.syncAll(); }, Number(pollIntervalMs)) ?? null
+      ? globalThis.setInterval?.(() => { if (!this.running) this.scheduleSync(); }, Number(pollIntervalMs)) ?? null
       : null;
+  }
+
+  scheduleSync() {
+    if (this.disposed || !this.online() || globalThis.document?.hidden) return;
+    if (this.running) {
+      this.checkAgain = true;
+      return;
+    }
+    void this.syncAll().catch((error) => console.warn("Offline workspace refresh failed", error.code));
   }
 
   async request(path, options = {}) {
@@ -154,14 +165,15 @@ export class DesktopSyncClient {
     return jsonResponse(response);
   }
 
-  async downloadWork(work, { scheduleRequest = null } = {}) {
+  async downloadWork(work, { scheduleRequest = null, auditId = null } = {}) {
     if (!work?.id) throw new DesktopSyncClientError("SYNC_WORK_INVALID", "请先选择要下载的作品");
     if (work.offlineAccessEnabled !== true) {
-      throw new DesktopSyncClientError("OFFLINE_ACCESS_DISABLED", "作品所有者尚未允许 Desktop 离线访问");
+      throw new DesktopSyncClientError("OFFLINE_ACCESS_DISABLED", "作品所有者尚未允许离线访问");
     }
     const request = (path, options = {}) => typeof scheduleRequest === "function"
       ? scheduleRequest(() => this.request(path, options))
       : this.request(path, options);
+    if (auditId === null) auditId = (await this.snapshotCheck(work, {})).auditId;
     const descriptor = await request(`/api/sync/works/${encodeURIComponent(work.id)}/snapshots`, { method: "POST", body: {} });
     const items = [];
     let after = 0;
@@ -175,6 +187,9 @@ export class DesktopSyncClient {
         }
         after = page.nextAfter;
       }
+      if (descriptor.itemCount !== undefined && items.length !== descriptor.itemCount) {
+        throw new DesktopSyncClientError("SYNC_SNAPSHOT_INVALID", "离线数据不完整，请重新下载");
+      }
       for (const item of items) {
         if (item.entityType !== "chapter-outline" || Number(item.versionNo) > 0) continue;
         const current = await request(`/api/chapters/${encodeURIComponent(item.entityId)}/outline`);
@@ -184,9 +199,12 @@ export class DesktopSyncClient {
         item.versionNo = current.versionNo;
         item.data = { ...current, id: item.entityId };
       }
+      if (this.disposed || !this.online()) throw new DesktopSyncClientError("SYNC_OFFLINE", "网络已断开，请联网后重试");
       const stored = await this.store.replaceSnapshot({
         workId: work.id,
         cutoffCursor: descriptor.cutoffCursor,
+        preserveLocal: true,
+        auditId,
         items,
         permissionsSnapshot: {
           accessRole: work.accessRole ?? "viewer",
@@ -194,6 +212,8 @@ export class DesktopSyncClient {
         }
       });
       await this.refreshOfflineAgentCorpus(work.id, request);
+      if (this.bridge.shell?.cacheWorkCover) bridgeData(await this.bridge.shell.cacheWorkCover({ workId: work.id }));
+      if (this.bridge.shell?.cacheWorkImages) bridgeData(await this.bridge.shell.cacheWorkImages({ workId: work.id }));
       await this.emitStatus("downloaded", work.id);
       return stored;
     } finally {
@@ -201,15 +221,110 @@ export class DesktopSyncClient {
     }
   }
 
-  async syncAll() {
-    if (this.disposed || !this.online()) return [];
-    const works = await this.store.listWorks();
-    const results = [];
-    for (const work of works) results.push(await this.syncWork(work.workId).catch((error) => ({ status: "failed", error })));
-    return results;
+  async downloadCopy(work, scheduleRequest = null) {
+    const lease = await this.store.acquireSyncLease(work.id);
+    if (!lease) throw new DesktopSyncClientError("SYNC_BUSY", "作品正在同步，请稍后重试");
+    try {
+      return await this.downloadWork(work, { scheduleRequest });
+    } finally {
+      await this.store.releaseSyncLease(work.id, lease.leaseId);
+    }
   }
 
-  async syncWork(workId) {
+  async syncAll(options = {}) {
+    if (this.disposed || !this.online()) return [];
+    if (options.redownload) {
+      while (this.running) await this.running.catch(() => undefined);
+    } else if (this.running) return this.running;
+    this.running = this.refreshWorkspace(options).finally(() => {
+      this.running = null;
+      if (this.checkAgain) {
+        this.checkAgain = false;
+        this.scheduleSync();
+      }
+    });
+    return this.running;
+  }
+
+  async checkSession() {
+    const session = await this.request("/api/auth/session");
+    if (session.authenticated !== true || session.user?.userId !== this.user.userId) {
+      throw new DesktopSyncClientError("REMOTE_LOGIN_REQUIRED", "请重新登录当前工作区");
+    }
+    const health = await this.request("/api/health");
+    if (!rangesOverlap(health.syncProtocol, SYNC_PROTOCOL)) {
+      throw new DesktopSyncClientError("SYNC_PROTOCOL_INCOMPATIBLE", "当前 Server 版本不支持离线同步，请升级后重试");
+    }
+  }
+
+  async refreshWorkspace({ onProgress = () => undefined, redownload = false } = {}) {
+    const preference = await this.store.getInitialOfflineDownloadState();
+    const cached = new Map((await this.store.listWorks()).map((work) => [work.workId, work]));
+    const includeNew = redownload || preference?.decision === "accepted";
+    const result = { total: 0, downloaded: 0, updated: 0, failed: [] };
+    if (!includeNew && !cached.size) return result;
+    await this.checkSession();
+    const works = await this.request("/api/works");
+    if (redownload) result.works = works;
+    const queue = [];
+    for (const work of works) {
+      if (!includeNew && !cached.has(work.id)) continue;
+      if (work.offlineAccessEnabled === true) queue.push(work);
+    }
+    const allowed = new Set(queue.map((work) => work.id));
+    for (const work of cached.values()) {
+      if (!allowed.has(work.workId) && work.status !== "read-only") {
+        await this.store.setWorkStatus(work.workId, "read-only", "OFFLINE_ACCESS_DISABLED");
+      }
+    }
+    result.total = queue.length;
+    const limiter = createDesktopBulkDownloadRateLimiter();
+    const scheduleRequest = queue.length > 1 ? (task) => limiter.schedule(task) : null;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < queue.length) {
+        const work = queue[cursor++];
+        try {
+          if (cached.has(work.id) && !redownload) {
+            const synced = await this.syncWork(work.id, { work, scheduleRequest });
+            if (!synced.summary) throw new DesktopSyncClientError("SYNC_BUSY", "作品正在同步，请稍后重试");
+            result.updated += 1;
+          } else {
+            await this.downloadCopy(work, scheduleRequest);
+            if (cached.has(work.id)) result.updated += 1;
+            else result.downloaded += 1;
+          }
+        } catch (error) {
+          result.failed.push({ workId: work.id, error });
+        }
+        await onProgress({ ...result, work });
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(DESKTOP_BULK_DOWNLOAD_CONCURRENCY, queue.length) }, worker));
+      return result;
+    } finally {
+      limiter.dispose();
+    }
+  }
+
+  // 增量接口只包含章节和设定。其他变更需要重新获取整部作品的快照。
+  async snapshotCheck(work, cached) {
+    if (!["admin", "owner"].includes(work.accessRole)) return { required: true };
+    const page = await this.request(`/api/works/${encodeURIComponent(work.id)}/audit-logs?page=1&limit=10`).catch((error) => {
+      if (error.status === 403) return null;
+      throw error;
+    });
+    if (!page) return { required: true };
+    const auditId = page.items[0]?.id ?? "";
+    const previous = page.items.findIndex((item) => item.id === cached.auditId);
+    const chapterEditsOnly = previous >= 0 && page.items.slice(0, previous).every((item) =>
+      item.action === "chapter.saved" && item.detail?.versionNo && !item.detail?.batch
+    );
+    return { auditId, required: !chapterEditsOnly || work.versionNo !== cached.summary?.versionNo };
+  }
+
+  async syncWork(workId, { work = null, scheduleRequest = null } = {}) {
     if (this.disposed) return { status: "disposed" };
     if (!this.online()) {
       await this.store.setWorkStatus(workId, "offline");
@@ -220,25 +335,24 @@ export class DesktopSyncClient {
     const lease = await this.store.acquireSyncLease(workId);
     if (!lease) return { status: "leased-elsewhere" };
     this.syncing.add(workId);
-    await this.store.setWorkStatus(workId, "syncing");
-    await this.emitStatus("syncing", workId);
     try {
-      const session = await this.request("/api/auth/session");
-      if (session.authenticated !== true || session.user?.userId !== this.user.userId) {
-        throw new DesktopSyncClientError("REMOTE_LOGIN_REQUIRED", "Desktop 登录已失效，同步队列已暂停");
+      await this.store.setWorkStatus(workId, "syncing");
+      await this.emitStatus("syncing", workId);
+      if (!work) {
+        await this.checkSession();
+        work = await this.request(`/api/works/${encodeURIComponent(workId)}`);
       }
-      const health = await this.request("/api/health");
-      if (!rangesOverlap(health.syncProtocol, SYNC_PROTOCOL)) {
-        throw new DesktopSyncClientError("SYNC_PROTOCOL_INCOMPATIBLE", "当前 Server 版本不支持离线同步，请升级后重试");
-      }
-      const work = await this.request(`/api/works/${encodeURIComponent(workId)}`);
       if (work.offlineAccessEnabled !== true) throw new DesktopSyncClientError("OFFLINE_ACCESS_DISABLED", "作品已关闭离线访问");
+      const cached = await this.store.getWork(workId);
+      const check = await this.snapshotCheck(work, cached);
       await this.pullWork(workId);
-      await this.pushWork(workId);
-      await this.refreshOfflineAgentCorpus(workId);
+      const pushed = await this.pushWork(workId);
+      if (check.required || pushed.length) {
+        await this.downloadWork(work, { scheduleRequest, auditId: check.auditId });
+      }
       const summary = await this.store.statusSummary(workId);
       const finalStatus = summary.rejected > 0 ? "read-only" : summary.conflicts > 0 ? "conflict" : "ready";
-      await this.store.setWorkStatus(workId, finalStatus === "conflict" ? "ready" : finalStatus);
+      await this.store.setWorkStatus(workId, finalStatus === "conflict" ? "ready" : finalStatus, null, check.auditId);
       await this.emitStatus(finalStatus, workId);
       return { status: finalStatus, summary };
     } catch (error) {
@@ -320,10 +434,11 @@ export class DesktopSyncClient {
 
   async refreshOfflineAgentCorpus(workId, request = (path, options) => this.request(path, options)) {
     try {
+      const manifest = await this.store.getEntity(workId, "offline-package", "manifest");
       const groups = await collectDesktopOfflineCorpus(workId, request, {
+        packaged: manifest?.snapshot?.modules,
         readAttachment: (attachmentId) => this.readAttachmentBytes(attachmentId)
       });
-      const manifest = await this.store.getEntity(workId, "offline-package", "manifest");
       const readyModules = Object.fromEntries(Object.entries(manifest?.snapshot?.modules ?? {}).filter(([entityType, status]) => (
         Object.hasOwn(SYNC_SNAPSHOT_FIELDS, entityType) && status === "ready"
       )));
@@ -363,6 +478,7 @@ export class DesktopSyncClient {
   dispose() {
     this.disposed = true;
     globalThis.removeEventListener?.("online", this.handleOnline);
+    globalThis.document?.removeEventListener("visibilitychange", this.handleOnline);
     if (this.pollTimer !== null) globalThis.clearInterval?.(this.pollTimer);
     this.store.close();
   }

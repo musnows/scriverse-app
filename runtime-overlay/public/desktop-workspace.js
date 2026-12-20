@@ -1,5 +1,4 @@
 import { createDesktopSyncClient } from "./desktop-sync-client.js?v=20261011-preserve-complete-snapshots-v1";
-import { DESKTOP_BULK_DOWNLOAD_CONCURRENCY, createDesktopBulkDownloadRateLimiter } from "./desktop-request-rate-limiter.js?v=20260823-desktop-bulk-download-v1";
 import { mergeEntitySnapshots } from "./three-way-merge.js?v=20260823-desktop-conflict-merge-v1";
 
 function unwrapBridge(result) {
@@ -28,10 +27,12 @@ function formatTime(value) {
   }).format(date);
 }
 
-function workStatusLabel(work, summary) {
+function workStatusLabel(work, summary, online, enabled) {
   if (summary.conflicts > 0) return `${summary.conflicts} 项冲突`;
+  if (online && !enabled) return "已保留副本，暂停同步";
   if (summary.rejected > 0 || work.status === "read-only") return "只读，等待处理";
   if (summary.pending + summary.syncing > 0) return `${summary.pending + summary.syncing} 项待同步`;
+  if (!online) return "离线可用";
   if (work.status === "syncing") return "正在同步";
   if (work.status === "offline") return "离线可用";
   if (work.status === "error") return "同步异常";
@@ -116,13 +117,9 @@ export class DesktopWorkspaceController {
     }), { works: 0, pendingMutations: 0, conflicts: 0, rejected: 0 });
   }
 
-  async downloadWork(work, { scheduleRequest = null, confirmImages = true } = {}) {
-    const stored = await this.client.downloadWork(work, { scheduleRequest });
-    const workId = String(work?.id ?? "");
-    if (!workId) return stored;
-    await unwrapBridge(await this.bridge.shell.cacheWorkCover({ workId }));
-    if (confirmImages) await unwrapBridge(await this.bridge.shell.cacheWorkImages({ workId }));
-    return stored;
+  async downloadWork(work) {
+    await this.client.checkSession();
+    return this.client.downloadCopy(work);
   }
 
   async setOfflineAccess(work, enabled, { scheduleRequest = null } = {}) {
@@ -132,56 +129,8 @@ export class DesktopWorkspaceController {
     });
     const updated = typeof scheduleRequest === "function" ? await scheduleRequest(operation) : await operation();
     Object.assign(work, updated);
+    this.client.scheduleSync();
     return updated;
-  }
-
-  async downloadAllWorks(works, {
-    onProgress = () => undefined,
-    rateLimiterFactory = () => createDesktopBulkDownloadRateLimiter()
-  } = {}) {
-    const candidates = Array.isArray(works) ? works.filter((work) => typeof work?.id === "string" && work.id.length > 0) : [];
-    const cachedWorkIds = new Set((await this.store.listWorks()).map((work) => work.workId));
-    const queue = candidates.filter((work) => !cachedWorkIds.has(work.id));
-    const limiter = rateLimiterFactory();
-    const scheduleRequest = (task) => limiter.schedule(task);
-    const result = {
-      total: candidates.length,
-      downloaded: 0,
-      alreadyCached: candidates.length - queue.length,
-      skipped: [],
-      failed: []
-    };
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < queue.length) {
-        const work = queue[cursor];
-        cursor += 1;
-        try {
-          if (work.offlineAccessEnabled !== true) {
-            if (!["admin", "owner"].includes(String(work.accessRole))) {
-              result.skipped.push({ workId: work.id, title: String(work.title ?? "未命名作品"), reason: "offline-access-disabled" });
-              await onProgress({ ...result, work });
-              continue;
-            }
-            await this.setOfflineAccess(work, true, { scheduleRequest });
-          }
-          await this.downloadWork(work, { scheduleRequest, confirmImages: false });
-          result.downloaded += 1;
-        } catch (error) {
-          result.failed.push({ workId: work.id, title: String(work.title ?? "未命名作品"), error });
-        }
-        await onProgress({ ...result, work });
-      }
-    };
-    try {
-      await Promise.all(Array.from(
-        { length: Math.min(DESKTOP_BULK_DOWNLOAD_CONCURRENCY, queue.length) },
-        () => worker()
-      ));
-      return result;
-    } finally {
-      limiter.dispose();
-    }
   }
 
   async switchWorkspace() {
@@ -203,20 +152,70 @@ export class DesktopWorkspaceController {
     this.serverWorks = Array.isArray(serverWorks) ? serverWorks : [];
     const dialog = document.querySelector("#desktop-sync-dialog");
     if (!(dialog instanceof HTMLDialogElement)) return;
+    if (!document.querySelector("#desktop-sync-redownload").hasAttribute("aria-busy")) {
+      document.querySelector("#desktop-download-result").textContent = "";
+    }
     dialog.showModal();
     await this.renderSyncCenter(toast);
+  }
+
+  async redownload(toast) {
+    const button = document.querySelector("#desktop-sync-redownload");
+    const output = document.querySelector("#desktop-download-result");
+    if (button.hasAttribute("aria-busy")) return;
+    if (!this.client.online()) {
+      output.textContent = "请联网后重新下载";
+      return;
+    }
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.textContent = "下载中…";
+    output.textContent = "正在检查可离线作品…";
+    try {
+      const result = await this.client.syncAll({
+        redownload: true,
+        onProgress: ({ total, downloaded, updated, failed }) => {
+          output.textContent = `已检查 ${downloaded + updated + failed.length}/${total} 部`;
+        }
+      });
+      if (!result.works) throw new Error("请联网后重新下载");
+      this.serverWorks = result.works;
+      const failures = result.failed.length ? `，失败 ${result.failed.length} 部（${result.failed[0].error.message}）` : "";
+      output.textContent = result.total
+        ? `新增 ${result.downloaded} 部，更新 ${result.updated} 部${failures}`
+        : "暂无允许离线的作品";
+      await this.renderSyncCenter(toast);
+    } catch (error) {
+      output.textContent = `下载未完成，${error.message}`;
+    } finally {
+      button.removeAttribute("aria-busy");
+      button.textContent = "重新下载";
+      button.disabled = !this.client.online();
+    }
   }
 
   async renderSyncCenter(toast = () => undefined) {
     const content = document.querySelector("#desktop-sync-list");
     const summaryOutput = document.querySelector("#desktop-sync-summary");
     if (!(content instanceof HTMLElement) || !(summaryOutput instanceof HTMLElement)) return;
-    content.replaceChildren(element("p", "entity-history-empty", "正在读取离线副本……"));
+    const renderId = Symbol();
+    this.currentRender = renderId;
+    const preference = await this.store.getInitialOfflineDownloadState();
+    if (this.currentRender !== renderId) return;
+    const online = this.client.online();
+    const download = document.querySelector("#desktop-sync-redownload");
+    if (!download.hasAttribute("aria-busy")) download.disabled = !online;
+    document.querySelector("#desktop-auto-sync-hint").textContent = !online
+      ? "当前离线，请在线进入工作区后下载或同步。"
+      : preference?.decision === "accepted"
+        ? "在线时自动补齐获准作品并同步本机修改，前台每 30 秒检查更新。"
+        : "在线时自动同步已下载的作品，前台每 30 秒检查更新。新作品需手动下载。";
     const cachedWorks = await this.store.listWorks();
     const cachedById = new Map(cachedWorks.map((work) => [work.workId, work]));
     const serverById = new Map(this.serverWorks.map((work) => [work.id, work]));
     const workIds = [...new Set([...serverById.keys(), ...cachedById.keys()])];
     const aggregate = await this.aggregateStatus();
+    if (this.currentRender !== renderId) return;
     summaryOutput.textContent = `${aggregate.works} 部离线作品 · ${aggregate.pendingMutations} 项待同步 · ${aggregate.conflicts} 项冲突`;
     content.replaceChildren();
     if (workIds.length === 0) {
@@ -229,13 +228,14 @@ export class DesktopWorkspaceController {
       const summary = cachedWork
         ? await this.store.statusSummary(workId)
         : { pending: 0, syncing: 0, conflicts: 0, rejected: 0 };
+      if (this.currentRender !== renderId) return;
       const row = element("article", "desktop-sync-row");
       row.dataset.workId = workId;
       const copy = element("div", "desktop-sync-row-copy");
       copy.append(
         element("strong", "", String(serverWork?.title ?? cachedWork?.title ?? "未命名作品")),
         element("small", "", cachedWork
-          ? `${workStatusLabel(cachedWork, summary)} · 最近更新 ${formatTime(cachedWork.updatedAt)}`
+          ? `${workStatusLabel(cachedWork, summary, online, serverWork?.offlineAccessEnabled)} · 最近检查 ${formatTime(cachedWork.updatedAt)}`
           : serverWork?.offlineAccessEnabled
             ? "Server 已允许离线访问，尚未下载"
             : "Server 尚未允许离线访问")
@@ -245,6 +245,7 @@ export class DesktopWorkspaceController {
       if (canManage) {
         const toggle = element("button", "ghost-button", serverWork.offlineAccessEnabled ? "关闭离线访问" : "允许离线访问");
         toggle.type = "button";
+        toggle.disabled = !online;
         toggle.addEventListener("click", async () => {
           toggle.disabled = true;
           try {
@@ -262,6 +263,7 @@ export class DesktopWorkspaceController {
       if (!cachedWork && serverWork?.offlineAccessEnabled) {
         const download = element("button", "primary-button", "下载离线副本");
         download.type = "button";
+        download.disabled = !online;
         download.addEventListener("click", async () => {
           download.disabled = true;
           try {
@@ -279,18 +281,20 @@ export class DesktopWorkspaceController {
       if (cachedWork) {
         const sync = element("button", "primary-button", "立即同步");
         sync.type = "button";
-        sync.disabled = navigator.onLine === false;
+        sync.disabled = !online || !serverWork?.offlineAccessEnabled || cachedWork.status === "syncing";
         sync.addEventListener("click", async () => {
           sync.disabled = true;
           try {
-            await this.client.syncWork(workId);
-            toast("离线变更已同步");
+            const result = await this.client.syncWork(workId);
+            if (!result.summary) toast("当前无法同步，请稍后重试", "error");
+            else if (result.summary.conflicts || result.summary.rejected || result.summary.pending) toast("还有待处理的本机修改");
+            else toast("离线变更已同步");
             await this.renderSyncCenter(toast);
           } catch (error) {
             toast(error.message, "error");
             await this.renderSyncCenter(toast);
           } finally {
-            sync.disabled = navigator.onLine === false;
+            sync.disabled = !this.client.online() || !serverWork?.offlineAccessEnabled;
           }
         });
         actions.append(sync);
@@ -321,11 +325,10 @@ export class DesktopWorkspaceController {
           actions.append(rescue);
         }
         if (serverWork?.offlineAccessEnabled) {
-          const clean = summary.pending + summary.syncing + summary.conflicts + summary.rejected === 0;
-          const update = element("button", "ghost-button", "重新下载副本");
+          const update = element("button", "ghost-button", "更新本书副本");
           update.type = "button";
-          update.disabled = !clean;
-          update.title = clean ? "重新下载最新内容" : "请先处理待同步、冲突或只读项目";
+          update.disabled = !online || cachedWork.status === "syncing";
+          update.title = "下载本书最新内容，保留本机未同步的修改";
           update.addEventListener("click", async () => {
             update.disabled = true;
             try {
@@ -421,6 +424,5 @@ export async function createDesktopWorkspaceController({
     error.code = "SYNC_PROTOCOL_INCOMPATIBLE";
     throw error;
   }
-  void client.syncAll();
   return new DesktopWorkspaceController({ bridge, profile, user: authenticatedUser, client });
 }
