@@ -1529,10 +1529,11 @@ function pageRecords(result) {
   return { items: [], hasMore: false, nextPage: null };
 }
 
-export async function collectDesktopOfflineCorpus(workId, request, { readAttachment = null } = {}) {
+export async function collectDesktopOfflineCorpus(workId, request, { readAttachment = null, packaged = {} } = {}) {
   const modules = {};
   const groups = [];
   for (const source of DESKTOP_OFFLINE_CORPUS_SOURCES) {
+    if (packaged[source.entityType] === "ready") continue;
     try {
       const items = [];
       let page = 1;
@@ -1573,8 +1574,15 @@ export async function collectDesktopOfflineCorpus(workId, request, { readAttachm
     if (error?.status === 403 || error?.code === "WORK_MODULE_READ_DENIED") modules["work-ai-settings"] = "denied";
   }
   try {
-    const listed = await request(`/api/works/${encodeURIComponent(workId)}/attachments?page=1&limit=100`);
-    const attachments = pageRecords(listed).items;
+    const attachments = [];
+    let page = 1;
+    while (true) {
+      const listed = await request(`/api/works/${encodeURIComponent(workId)}/attachments?page=${page}&limit=100`);
+      const parsed = pageRecords(listed);
+      attachments.push(...parsed.items);
+      if (!parsed.hasMore || !parsed.nextPage || parsed.nextPage <= page) break;
+      page = parsed.nextPage;
+    }
     const records = [];
     for (const attachment of attachments) {
       let dataBase64 = null;

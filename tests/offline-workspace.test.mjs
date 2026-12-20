@@ -189,3 +189,66 @@ test("an offline chapter resolves from the iOS WebView document URL", async (con
   const chapter = await api.request("/api/chapters/chapter-1");
   assert.equal(chapter.content, "旧内容");
 });
+
+test("automatic refresh follows the initial choice and never changes Server permissions", async () => {
+  const { DesktopSyncClient } = await import("../runtime-overlay/public/desktop-sync-client.js");
+  const store = await fixture();
+  const client = new DesktopSyncClient({ store, user: { userId: store.userId }, pollIntervalMs: 0 });
+  const calls = [];
+  client.request = async (path) => {
+    if (path === "/api/auth/session") return { authenticated: true, user: client.user };
+    if (path === "/api/health") return { syncProtocol: { min: 1, max: 1 } };
+    assert.equal(path, "/api/works");
+    return [
+      { id: "work-1", offlineAccessEnabled: true },
+      { id: "new", offlineAccessEnabled: true },
+      { id: "disabled", offlineAccessEnabled: false, accessRole: "owner" }
+    ];
+  };
+  client.syncWork = async (id) => { calls.push(id); return { summary: {} }; };
+  client.downloadWork = async (work) => { calls.push(work.id); };
+  await store.setInitialOfflineDownloadState({ decision: "declined", completed: true });
+  await client.syncAll();
+  assert.deepEqual(calls, ["work-1"]);
+  await store.setInitialOfflineDownloadState({ decision: "accepted", completed: true });
+  const result = await client.syncAll();
+  assert.deepEqual(calls, ["work-1", "work-1", "new"]);
+  assert.equal(result.downloaded, 1);
+  assert.equal(result.failed.length, 0);
+  client.request = async () => ({ authenticated: true, user: { userId: crypto.randomUUID() } });
+  await assert.rejects(client.syncAll(), { code: "REMOTE_LOGIN_REQUIRED" });
+  client.dispose();
+});
+
+test("snapshot refresh fills missing data while retaining pending edits and unresolved conflicts", async () => {
+  const store = await fixture();
+  await store.saveLocalEntity("work-1", "chapter", "chapter-1", { content: "本机正文" });
+  await store.saveLocalEntity("work-1", "setting", "setting-1", { content: "本机设定" });
+  await store.applyRemoteChange("work-1", { entityType: "setting", entityId: "setting-1", operation: "upsert", versionNo: 4, data: { content: "远端设定" } });
+  const before = await store.statusSummary("work-1");
+  await store.replaceSnapshot({ workId: "work-1", cutoffCursor: 8, preserveLocal: true, items: [
+    { entityType: "work", entityId: "work-1", data: { title: "新书名" } },
+    { entityType: "chapter", entityId: "chapter-1", versionNo: 4, data: { content: "远端正文" } },
+    { entityType: "character", entityId: "character-1", versionNo: 4, data: { name: "新名字" } },
+    { entityType: "chapter", entityId: "chapter-2", versionNo: 1, data: { content: "新增章节" } }
+  ] });
+  assert.equal((await store.getEntity("work-1", "chapter", "chapter-1")).snapshot.content, "本机正文");
+  assert.equal((await store.getEntity("work-1", "setting", "setting-1")).snapshot.content, "本机设定");
+  assert.equal((await store.getEntity("work-1", "character", "character-1")).snapshot.name, "新名字");
+  assert.equal((await store.getEntity("work-1", "chapter", "chapter-2")).snapshot.content, "新增章节");
+  assert.deepEqual(await store.statusSummary("work-1"), before);
+  store.close();
+});
+
+test("a save during a workspace refresh requests one additional check", async () => {
+  const { DesktopSyncClient } = await import("../runtime-overlay/public/desktop-sync-client.js");
+  const client = new DesktopSyncClient({ store: { close() {} }, pollIntervalMs: 0 });
+  let checks = 0;
+  client.refreshWorkspace = async () => { checks += 1; };
+  const first = client.syncAll();
+  client.scheduleSync();
+  client.scheduleSync();
+  await first;
+  assert.equal(checks, 2);
+  client.dispose();
+});

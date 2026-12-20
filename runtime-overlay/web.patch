@@ -330,7 +330,7 @@ index d781f9cc..fc45bb92 100644
 +    let bootstrap = await controller.store.getInitialOfflineDownloadState();
 +    if (!bootstrap) {
 +      const accepted = await confirmToast(
-+        "是否立即将此 Server 的全部可离线作品保存到本机？远端 AI 设置不会下载。",
++        "是否下载全部已允许离线的作品？选择立即离线后，在线使用时也会自动补齐新获准的作品。",
 +        { title: "首次连接 Server", confirmLabel: "立即离线全部", cancelLabel: "暂不离线" }
 +      );
 +      bootstrap = await controller.store.setInitialOfflineDownloadState({
@@ -338,38 +338,39 @@ index d781f9cc..fc45bb92 100644
 +        completed: !accepted
 +      });
 +      if (!accepted) {
-+        toast("已保留在线使用；之后仍可在离线同步中心逐部下载");
++        toast("仅自动更新已下载的作品，可在“离线与同步”中下载更多作品");
 +        return bootstrap;
 +      }
 +    }
-+    if (bootstrap.decision !== "accepted" || bootstrap.completed) return bootstrap;
++    if (bootstrap.decision !== "accepted" || bootstrap.completed) {
++      controller.client.scheduleSync();
++      return bootstrap;
++    }
 +    const dismiss = persistentToast("正在保存全部可离线作品");
 +    try {
-+      const works = await apiAllPages("/api/works", 100);
-+      desktopInitialOfflineDownloadProgress = { completed: 0, total: works.length };
-+      await renderDesktopSyncStatus();
-+      const result = await controller.downloadAllWorks(works, {
++      const result = await controller.client.syncAll({
 +        onProgress: async (progress) => {
 +          desktopInitialOfflineDownloadProgress = {
-+            completed: progress.downloaded + progress.alreadyCached + progress.skipped.length + progress.failed.length,
++            completed: progress.downloaded + progress.updated + progress.failed.length,
 +            total: progress.total
 +          };
 +          await renderDesktopSyncStatus();
 +        }
 +      });
++      if (!result.failed) throw new Error("请检查网络连接");
 +      const completed = result.failed.length === 0;
 +      await controller.store.setInitialOfflineDownloadState({ decision: "accepted", completed });
 +      await renderDesktopShelfBadges();
 +      if (!completed) {
-+        toast(`全量离线已完成 ${result.downloaded + result.alreadyCached}/${result.total} 部，${result.failed.length} 部将在下次连接继续`, "error");
-+      } else if (result.skipped.length > 0) {
-+        toast(`已离线 ${result.downloaded + result.alreadyCached} 部作品；${result.skipped.length} 部尚未获得离线权限`);
++        toast(`已保存 ${result.downloaded + result.updated}/${result.total} 部，失败的作品将自动重试`, "error");
++      } else if (!result.total) {
++        toast("暂无允许离线的作品，获准后将自动下载");
 +      } else {
-+        toast(`已离线全部 ${result.total} 部作品`);
++        toast(`已保存 ${result.total} 部作品，在线时将自动更新`);
 +      }
 +      return result;
 +    } catch (error) {
-+      toast(`全量离线未完成：${error.message}；下次连接会继续`, "error");
++      toast(`离线下载未完成：${error.message}，联网后将自动重试`, "error");
 +      return null;
 +    } finally {
 +      desktopInitialOfflineDownloadProgress = null;
@@ -834,6 +835,16 @@ index d781f9cc..fc45bb92 100644
    if (mobileOfflineRuntime.offline) return mobileOfflineRuntime.request(path, { method, body });
    const headers = { ...(options.headers ?? {}) };
    if (state.csrfToken && !["GET", "HEAD", "OPTIONS"].includes(method)) headers["X-CSRF-Token"] = state.csrfToken;
+@@ -7208,6 +7558,10 @@ function invalidateModuleRequestsAfterMutation(path, method) {
+ function invalidateModuleRequestsAfterMutation(path, method) {
++  if (!desktopOfflineMode && ["POST", "PUT", "PATCH", "DELETE"].includes(method)
++    && /^\/api\/(?:works|volumes|chapters|settings|drafts|characters|character-sections|races|organizations|timeline|timeline-tracks|relationships|foreshadows|chapter-annotations|reviews|entity-versions|recycle-bin|attachments)(?:\/|$)/u.test(path)
++    && !path.includes("/presence") && !path.includes("/context/prepare") && !path.includes("/chat/stream")) {
++    desktopWorkspaceController?.client.scheduleSync();
++  }
+   if (["GET", "HEAD", "OPTIONS"].includes(method) || !state.work) return;
+   if (
+     path.startsWith("/api/auth/")
 @@ -7523,7 +7873,6 @@ function applyAuthenticatedUser(session) {
    $("#account-menu-role").textContent = isSystemAdmin ? "系统管理员" : "普通用户";
    $("#auth-view").classList.add("hidden");
@@ -858,6 +869,7 @@ index d781f9cc..fc45bb92 100644
 +async function enterDesktopOfflineMode() {
 +  const controller = await ensureDesktopWorkspace(null);
 +  desktopOfflineMode = true;
++  controller.client.online = () => false;
 +  desktopOfflineApi = createDesktopOfflineApi(controller, { estimateTokens: estimateAiMessageTokens, titleSource: aiConversationTitleSource });
 +  document.body.classList.add("desktop-offline-active");
 +  $("#im-open-button").classList.add("hidden");
@@ -3078,7 +3090,6 @@ index d781f9cc..fc45bb92 100644
  });
  window.addEventListener("online", () => {
 +  if (desktopOfflineMode) {
-+    void desktopWorkspaceController?.client.syncAll();
 +    return;
 +  }
    updateSystemHealth({ status: "checking" });

@@ -1,5 +1,4 @@
 import { createDesktopSyncClient } from "./desktop-sync-client.js?v=20261011-preserve-complete-snapshots-v1";
-import { DESKTOP_BULK_DOWNLOAD_CONCURRENCY, createDesktopBulkDownloadRateLimiter } from "./desktop-request-rate-limiter.js?v=20260823-desktop-bulk-download-v1";
 import { mergeEntitySnapshots } from "./three-way-merge.js?v=20260823-desktop-conflict-merge-v1";
 
 function unwrapBridge(result) {
@@ -116,13 +115,8 @@ export class DesktopWorkspaceController {
     }), { works: 0, pendingMutations: 0, conflicts: 0, rejected: 0 });
   }
 
-  async downloadWork(work, { scheduleRequest = null, confirmImages = true } = {}) {
-    const stored = await this.client.downloadWork(work, { scheduleRequest });
-    const workId = String(work?.id ?? "");
-    if (!workId) return stored;
-    await unwrapBridge(await this.bridge.shell.cacheWorkCover({ workId }));
-    if (confirmImages) await unwrapBridge(await this.bridge.shell.cacheWorkImages({ workId }));
-    return stored;
+  async downloadWork(work) {
+    return this.client.downloadWork(work);
   }
 
   async setOfflineAccess(work, enabled, { scheduleRequest = null } = {}) {
@@ -133,55 +127,6 @@ export class DesktopWorkspaceController {
     const updated = typeof scheduleRequest === "function" ? await scheduleRequest(operation) : await operation();
     Object.assign(work, updated);
     return updated;
-  }
-
-  async downloadAllWorks(works, {
-    onProgress = () => undefined,
-    rateLimiterFactory = () => createDesktopBulkDownloadRateLimiter()
-  } = {}) {
-    const candidates = Array.isArray(works) ? works.filter((work) => typeof work?.id === "string" && work.id.length > 0) : [];
-    const cachedWorkIds = new Set((await this.store.listWorks()).map((work) => work.workId));
-    const queue = candidates.filter((work) => !cachedWorkIds.has(work.id));
-    const limiter = rateLimiterFactory();
-    const scheduleRequest = (task) => limiter.schedule(task);
-    const result = {
-      total: candidates.length,
-      downloaded: 0,
-      alreadyCached: candidates.length - queue.length,
-      skipped: [],
-      failed: []
-    };
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < queue.length) {
-        const work = queue[cursor];
-        cursor += 1;
-        try {
-          if (work.offlineAccessEnabled !== true) {
-            if (!["admin", "owner"].includes(String(work.accessRole))) {
-              result.skipped.push({ workId: work.id, title: String(work.title ?? "未命名作品"), reason: "offline-access-disabled" });
-              await onProgress({ ...result, work });
-              continue;
-            }
-            await this.setOfflineAccess(work, true, { scheduleRequest });
-          }
-          await this.downloadWork(work, { scheduleRequest, confirmImages: false });
-          result.downloaded += 1;
-        } catch (error) {
-          result.failed.push({ workId: work.id, title: String(work.title ?? "未命名作品"), error });
-        }
-        await onProgress({ ...result, work });
-      }
-    };
-    try {
-      await Promise.all(Array.from(
-        { length: Math.min(DESKTOP_BULK_DOWNLOAD_CONCURRENCY, queue.length) },
-        () => worker()
-      ));
-      return result;
-    } finally {
-      limiter.dispose();
-    }
   }
 
   async switchWorkspace() {
@@ -421,6 +366,5 @@ export async function createDesktopWorkspaceController({
     error.code = "SYNC_PROTOCOL_INCOMPATIBLE";
     throw error;
   }
-  void client.syncAll();
   return new DesktopWorkspaceController({ bridge, profile, user: authenticatedUser, client });
 }

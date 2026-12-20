@@ -139,6 +139,7 @@ function openDatabase(indexedDBImpl, name) {
 export function pullChangeDisposition(entity, change) {
   if (!entity || entity.deleted) return "apply";
   if (!entity.dirty) return "apply";
+  if (entity.conflict || entity.locked) return "keep-local";
   if (Number(change.versionNo) === Number(entity.serverVersionNo)) return "keep-local";
   return "conflict";
 }
@@ -230,12 +231,12 @@ export class DesktopSyncStore {
     return normalizeInitialOfflineDownloadState(value);
   }
 
-  async replaceSnapshot({ workId, cutoffCursor, items, permissionsSnapshot = null }) {
+  async replaceSnapshot({ workId, cutoffCursor, items, permissionsSnapshot = null, preserveLocal = false, auditId = null }) {
     if (typeof workId !== "string" || workId.length === 0 || !Array.isArray(items)) {
       throw new DesktopSyncStoreError("SYNC_SNAPSHOT_INVALID", "同步快照无效");
     }
     const currentStatus = await this.statusSummary(workId);
-    if (currentStatus.pending > 0 || currentStatus.syncing > 0 || currentStatus.conflicts > 0 || currentStatus.rejected > 0) {
+    if (!preserveLocal && (currentStatus.pending > 0 || currentStatus.syncing > 0 || currentStatus.conflicts > 0 || currentStatus.rejected > 0)) {
       throw new DesktopSyncStoreError("SYNC_SNAPSHOT_DIRTY", "作品仍有未处理的本地变更，不能覆盖离线副本");
     }
     const workItem = items.find((item) => item.entityType === "work");
@@ -266,9 +267,23 @@ export class DesktopSyncStore {
     const database = await this.open();
     const transaction = database.transaction(["works", "entities"], "readwrite");
     const entityStore = transaction.objectStore("entities");
+    // 在写事务内检查最新状态，下载期间保存的修改和冲突也要保留。
     const existingKeys = await requestValue(entityStore.index("by-work").getAllKeys(workId));
-    for (const key of existingKeys) entityStore.delete(key);
-    for (const entity of storedEntities) entityStore.put(entity);
+    const dirtyKeys = await requestValue(entityStore.index("by-work-dirty").getAllKeys([workId, 1]));
+    const work = await requestValue(transaction.objectStore("works").get(workId));
+    const keyOf = (entity) => JSON.stringify(entityKey(workId, entity.entityType, entity.entityId));
+    const protectedKeys = new Set(dirtyKeys.map((key) => JSON.stringify(key)));
+    if (!preserveLocal && protectedKeys.size) throw new DesktopSyncStoreError("SYNC_SNAPSHOT_DIRTY", "下载期间有本机修改，请重试");
+    if (work && Number(work.cursor) > Number(cutoffCursor)) throw new DesktopSyncStoreError("SYNC_SNAPSHOT_STALE", "本机已有更新的副本，请重试");
+    const incoming = new Set(storedEntities.map(keyOf));
+    for (const key of existingKeys) {
+      if (protectedKeys.has(JSON.stringify(key)) || incoming.has(JSON.stringify(key))) continue;
+      if (key[1] === "agent-corpus" || key[1] === "setting-attachment") continue;
+      entityStore.delete(key);
+    }
+    for (const entity of storedEntities) {
+      if (!protectedKeys.has(keyOf(entity))) entityStore.put(entity);
+    }
     transaction.objectStore("works").put({
       workId,
       title: String(workItem.data.title ?? "未命名作品"),
@@ -276,7 +291,8 @@ export class DesktopSyncStore {
       cursor: Number(cutoffCursor),
       permissionsSnapshot: structuredClone(permissionsSnapshot),
       status: "ready",
-      enabledAt: new Date().toISOString(),
+      auditId,
+      enabledAt: work?.enabledAt ?? new Date().toISOString(),
       updatedAt: new Date().toISOString()
     });
     await transactionDone(transaction);
@@ -506,7 +522,7 @@ export class DesktopSyncStore {
     return work ? structuredClone(work) : null;
   }
 
-  async setWorkStatus(workId, status, reason = null) {
+  async setWorkStatus(workId, status, reason = null, auditId = undefined) {
     if (!["ready", "syncing", "offline", "read-only", "error"].includes(status)) {
       throw new DesktopSyncStoreError("SYNC_WORK_STATUS_INVALID", "离线作品状态无效");
     }
@@ -518,7 +534,7 @@ export class DesktopSyncStore {
       transaction.abort();
       throw new DesktopSyncStoreError("SYNC_WORK_NOT_FOUND", "离线作品不存在");
     }
-    store.put({ ...work, status, statusReason: reason, updatedAt: new Date().toISOString() });
+    store.put({ ...work, auditId: auditId ?? work.auditId, status, statusReason: reason, updatedAt: new Date().toISOString() });
     await transactionDone(transaction);
   }
 
