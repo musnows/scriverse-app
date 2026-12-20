@@ -259,3 +259,27 @@ test("a save during a workspace refresh requests one additional check", async ()
   assert.equal(checks, 2);
   client.dispose();
 });
+
+test("offline downloads only cache a cover served by the downloaded work", async () => {
+  const { DesktopSyncClient } = await import("../runtime-overlay/public/desktop-sync-client.js");
+  const store = await fixture();
+  const cached = [];
+  const bridge = { shell: {
+    async cacheWorkCover({ workId }) { cached.push(workId); return { ok: true }; },
+    async reportLeaveState() {}
+  } };
+  const client = new DesktopSyncClient({ store, bridge, pollIntervalMs: 0 });
+  const work = { id: "work-1", offlineAccessEnabled: true };
+  client.refreshOfflineAgentCorpus = async () => undefined;
+  for (const coverUrl of [null, "/api/works/other/cover", "https://example.com/cover", "/api/works/work-1/cover?v=2"]) {
+    client.request = async (path, options) => {
+      if (options?.method === "DELETE") return null;
+      if (path.endsWith("/snapshots")) return { snapshotId: "snapshot-1", cutoffCursor: 8 };
+      assert.match(path, /items\?/u);
+      return { items: [{ entityType: "work", entityId: work.id, data: { ...work, coverUrl } }], hasMore: false };
+    };
+    await client.downloadWork(work);
+  }
+  assert.deepEqual(cached, [work.id]);
+  client.dispose();
+});

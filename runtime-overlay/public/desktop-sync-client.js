@@ -212,7 +212,10 @@ export class DesktopSyncClient {
         }
       });
       await this.refreshOfflineAgentCorpus(work.id, request);
-      if (this.bridge.shell?.cacheWorkCover) bridgeData(await this.bridge.shell.cacheWorkCover({ workId: work.id }));
+      const coverUrl = items.find((item) => item.entityType === "work")?.data?.coverUrl;
+      if (typeof coverUrl === "string" && coverUrl.split("?")[0] === `/api/works/${encodeURIComponent(work.id)}/cover` && this.bridge.shell?.cacheWorkCover) {
+        bridgeData(await this.bridge.shell.cacheWorkCover({ workId: work.id }));
+      }
       if (this.bridge.shell?.cacheWorkImages) bridgeData(await this.bridge.shell.cacheWorkImages({ workId: work.id }));
       await this.emitStatus("downloaded", work.id);
       return stored;
